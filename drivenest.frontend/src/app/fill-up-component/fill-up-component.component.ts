@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, OnInit, ViewChild, inject } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, OnInit, ViewChild, afterNextRender, inject } from '@angular/core';
 import { AbstractControl, FormBuilder, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -46,6 +46,7 @@ export class FillUpComponentComponent implements OnInit {
   private readonly api = inject(RefuelingService);
   private readonly statsApi = inject(StatsService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly selected = inject(SelectedVehicleService);
@@ -59,6 +60,7 @@ export class FillUpComponentComponent implements OnInit {
   message = '';
   mode: 'create' | 'edit' | 'delete' = 'create';
   target: Refueling | null = null;
+  submitted = false;
   readonly form = inject(FormBuilder).nonNullable.group({
     vehicleId: [0, [Validators.required, Validators.min(1)]],
     date: ['', validDate],
@@ -92,7 +94,7 @@ export class FillUpComponentComponent implements OnInit {
       const total = this.form.controls.totalAmount.value;
       if (typeof total !== 'number' || !Number.isFinite(total) || total < 0) return;
       this.unitPriceControl.setValue(typeof liters === 'number' && Number.isFinite(liters) && liters > 0
-        ? Number((total / liters).toFixed(6)) : 0, { emitEvent: false });
+        ? Number((total / liters).toFixed(2)) : 0, { emitEvent: false });
     }
   }
   get title() { return this.mode === 'create' ? 'Tankolás rögzítése' : this.mode === 'edit' ? 'Tankolás szerkesztése' : 'Tankolás törlése'; }
@@ -108,7 +110,9 @@ export class FillUpComponentComponent implements OnInit {
   // Az a szakasz, amelyet ez a tele tankolás zár le (a többi sornál nincs érték).
   segment(entry: Refueling) { return this.consumption[entry.vehicleId]?.segments.find(s => s.endRefuelingId === entry.id); }
   number(value: number, digits = 2) { return value.toLocaleString('hu-HU', { maximumFractionDigits: digits }); }
-  invalid(field: keyof typeof this.form.controls) { const control = this.form.controls[field]; return control.touched && control.invalid; }
+  // Hibát csak mentési próbálkozás után mutatunk
+  invalid(field: keyof typeof this.form.controls) { return this.submitted && this.form.controls[field].invalid; }
+  get priceInvalid() { return this.submitted && this.unitPriceControl.invalid; }
   ngOnInit() {
     this.load();
     newEntryRequests(this.route, this.router).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => { this.newRequested = true; this.openRequested(); });
@@ -143,24 +147,45 @@ export class FillUpComponentComponent implements OnInit {
   open(mode: 'create' | 'edit' | 'delete', entry: Refueling | null = null) {
     if (!this.vehicles.length || this.saving || this.loading || (mode !== 'create' && (!entry || !this.vehicles.some(v => v.id === entry.vehicleId)))) return;
     this.mode = mode;
+    this.submitted = false;
     this.target = entry;
     this.errors = [];
-    this.priceSource = 'total';
-    this.unitPriceControl.reset(0, { emitEvent: false });
     // Új tankolásnál a kiválasztott autó az alapértelmezett
     const car = this.vehicles.find(v => v.id === this.selected.vehicleId()) ?? this.vehicles[0];
     this.form.reset({ vehicleId: car?.id ?? 0, date: today(),
       time: currentTime(), odometerKm: car?.currentKm ?? 0, liters: 0, totalAmount: 0, isFullTank: true }, { emitEvent: false });
-    if (entry) this.form.patchValue({ ...entry, time: shortTime(entry.time) }, { emitEvent: false });
-    this.calculatePrice();
+    if (entry) {
+      this.form.patchValue({ ...entry, time: shortTime(entry.time) }, { emitEvent: false });
+      this.priceSource = 'total';
+      this.calculatePrice();
+    } else {
+      this.useLastPrice();
+    }
     this.dialog.nativeElement.showModal();
+  }
+  // Autóváltáskor az óraállás és az egységár is az új autóé lesz.
+  vehicleChanged() {
+    this.form.controls.odometerKm.setValue(this.selectedVehicle?.currentKm ?? 0);
+    if (this.mode === 'create') this.useLastPrice();
+  }
+  // Az autó legutóbbi tankolásának egységára kerül be alapból (a lista legfrissebb elöl).
+  private useLastPrice() {
+    const last = this.entries.find(e => e.vehicleId === this.form.controls.vehicleId.value && e.liters > 0);
+    this.priceSource = 'unit';
+    this.unitPriceControl.setValue(last ? Number((last.totalAmount / last.liters).toFixed(2)) : 0, { emitEvent: false });
+    this.calculatePrice();
   }
   close() { if (!this.saving) this.dialog.nativeElement.close(); }
   cancel(event: Event) { event.preventDefault(); this.close(); }
   save() {
     if (this.saving) return;
     this.errors = [];
-    if (this.form.invalid || this.unitPriceControl.invalid) { this.form.markAllAsTouched(); this.unitPriceControl.markAsTouched(); return; }
+    this.submitted = true;
+    if (this.form.invalid || this.unitPriceControl.invalid) {
+      // az első hibás mezőre ugrunk, amint kirajzolódott
+      afterNextRender(() => this.dialog.nativeElement.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), { injector: this.injector });
+      return;
+    }
     if (!this.selectedVehicle) return;
     const { vehicleId, date, time, ...rest } = this.form.getRawValue();
     // Üres mezőnél az aktuális dátum/idő; szerkesztéskor az üres idő a korábbi értéket tartja meg.

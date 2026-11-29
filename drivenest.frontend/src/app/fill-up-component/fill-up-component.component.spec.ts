@@ -111,7 +111,7 @@ describe('FillUpComponentComponent', () => {
     component.unitPriceControl.setValue(650);
     component.close();
     component.open('create');
-    expect(component.unitPrice).toBe(0);
+    expect(component.unitPrice).toBe(600);
     expect(component.form.controls.totalAmount.value).toBe(0);
     component.unitPriceControl.setValue(null);
     expect(component.unitPriceControl.invalid).toBeTrue();
