@@ -8,6 +8,7 @@ import { AuthService } from '../services/auth.service';
 import { ProfileService } from '../services/profile.service';
 import { newPasswordValidators, passwordsMatch } from '../register-page/register-page.component';
 import { ConsumptionUnit, Currency, DistanceUnit, VolumeUnit } from '../shared/units';
+import { Theme, ThemeService } from '../services/theme.service';
 
 type Section = 'profile' | 'email' | 'password';
 
@@ -31,6 +32,10 @@ export class SettingsPageComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly fb = inject(FormBuilder).nonNullable;
   readonly profile = this.profileService.profile;
+  readonly themeService = inject(ThemeService);
+  readonly themes: { value: Theme; label: string }[] = [
+    { value: 'system', label: 'Rendszer szerint' }, { value: 'light', label: 'Világos' }, { value: 'dark', label: 'Sötét' }
+  ];
   readonly currencies: { value: Currency; label: string }[] = [
     { value: 'HUF', label: 'Magyar forint (Ft)' }, { value: 'EUR', label: 'Euró (EUR)' }
   ];
