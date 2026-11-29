@@ -20,7 +20,7 @@ main { margin-left: var(--sidebar-width); }
 .head-button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--color-header-text); flex: none; }
 .head-button:disabled { opacity: .5; }
 .picker-backdrop { position: fixed; inset: 0; }
-.picker { position: absolute; top: calc(100% + 4px); left: 12px; right: 12px; margin: 0; padding: 6px; list-style: none; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px; box-shadow: 0 12px 30px rgb(16 43 62 / 18%); max-height: 60svh; overflow-y: auto; }
+.picker { position: absolute; top: calc(100% + 4px); left: 12px; right: 12px; margin: 0; padding: 6px; list-style: none; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px; box-shadow: 0 12px 30px rgb(var(--color-shade) / 18%); max-height: 60svh; overflow-y: auto; }
 .picker button { display: block; width: 100%; padding: 10px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--color-text); text-align: left; }
 .picker button.active { background: var(--color-primary-soft); }
 .picker strong, .picker small { display: block; }
@@ -37,8 +37,8 @@ main { margin-left: var(--sidebar-width); }
 .fab .icon { width: 24px; height: 24px; stroke-width: 2.4; }
 
 // A + gomb alsó lapja
-.sheet-backdrop { position: fixed; inset: 0; z-index: 30; background: rgb(16 43 62 / 45%); }
-.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; padding: 18px 16px calc(16px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; background: var(--color-surface); box-shadow: 0 -12px 30px rgb(16 43 62 / 18%); }
+.sheet-backdrop { position: fixed; inset: 0; z-index: 30; background: rgb(var(--color-shade) / 45%); }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; padding: 18px 16px calc(16px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; background: var(--color-surface); box-shadow: 0 -12px 30px rgb(var(--color-shade) / 18%); }
 .sheet-title { margin: 0 0 14px; font-weight: 700; font-size: 17px; }
 .sheet-title small { display: block; color: var(--color-muted); font-size: 12px; font-weight: 400; }
 .sheet-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }

@@ -21,6 +21,9 @@
   --color-sidebar-text: #aabccb;
   --color-warning: #9c7038;
   --color-warning-soft: #fff7e9;
+  --color-sidebar-strong: #ffffff;
+  // árnyékok és sötétítés színe (r g b)
+  --color-shade: 16 43 62;
   // Mobil fejléc, fülsáv és idővonal (Mustár téma)
   --color-header: #dcae45;
   --color-header-text: #221806;
@@ -80,6 +83,45 @@ h1, h2, p { margin-top: 0; }
   --radius-lg: 12px;
   color: var(--color-text);
 }
+
+// Éjkék sötét téma: a <html> kapja meg a theme-dark osztályt
+.theme-dark, .theme-dark .dashboard-theme {
+  color-scheme: dark;
+  --color-primary: #d9943b;
+  --color-primary-hover: #e4a44e;
+  --color-primary-soft: rgb(217 148 59 / 16%);
+  --color-on-primary: #102b3e;
+  --color-background: #0f2433;
+  --color-surface: #173247;
+  --color-text: #e8eef3;
+  --color-muted: #9fb2c1;
+  --color-border: #26475f;
+  --color-error: #ff9aa2;
+  --color-error-soft: rgb(255 154 162 / 12%);
+  --color-success: #8fd4b1;
+  --color-success-soft: rgb(143 212 177 / 12%);
+  --color-warning: #f2c27e;
+  --color-warning-soft: rgb(242 194 126 / 12%);
+  --shadow-card: none;
+  --color-shade: 5 15 22;
+  --color-header: #102b3e;
+  --color-header-text: #e8eef3;
+  --color-header-muted: #9fb2c1;
+  --color-header-pill: rgb(255 255 255 / 8%);
+  --color-car-icon: #d9943b;
+  --color-car-icon-text: #102b3e;
+  --color-event-icon: #102b3e;
+  --color-fuel: #d9943b;
+  --color-service: #8fb3d9;
+  --color-expense: #e39a8d;
+  --color-reminder: #b7c6d2;
+  --color-status-overdue: #ff9aa2;
+  --color-status-soon: #f2c27e;
+  --color-status-ok: #8fd4b1;
+  --color-tab-active: #f2c27e;
+  --color-row-open: rgb(255 255 255 / 4%);
+}
+.theme-dark .avatar { background: var(--color-primary); }
 .button-secondary { background: var(--color-surface); color: var(--color-text); border-color: var(--color-border); }
 .button-secondary:hover:not(:disabled) { background: var(--color-background); }
 .button-danger { color: var(--color-surface); background: var(--color-error); }
@@ -102,7 +144,7 @@ button:disabled { cursor: not-allowed; }
 .form-wide { grid-column: 1 / -1; }
 .form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 24px; }
 .modal { width: min(600px, calc(100% - 32px)); max-height: calc(100svh - 40px); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 28px; background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-card); }
-.modal::backdrop { background: rgb(16 43 62 / 65%); }
+.modal::backdrop { background: rgb(var(--color-shade) / 65%); }
 .modal .panel-heading { margin-bottom: 14px; }
 .modal-close { background: transparent; border: 0; color: var(--color-muted); padding: 4px 10px; font-size: 24px; }
 .form-help { color: var(--color-muted); font-size: 12px; }
@@ -124,14 +166,14 @@ button:disabled { cursor: not-allowed; }
 .cost-total { border-top: 1px solid var(--color-border); padding-top: 20px; }
 :root { --sidebar-width: 232px; }
 @media (max-width: 900px) { :root { --sidebar-width: 76px; } }
-.sidebar { position: fixed; inset: 0 auto 0 0; width: var(--sidebar-width); padding: 32px 20px; display: flex; flex-direction: column; background: var(--color-sidebar); color: var(--color-surface); overflow-y: auto; }
-.sidebar .brand { color: var(--color-surface); font-size: 25px; }
+.sidebar { position: fixed; inset: 0 auto 0 0; width: var(--sidebar-width); padding: 32px 20px; display: flex; flex-direction: column; background: var(--color-sidebar); color: var(--color-sidebar-strong); overflow-y: auto; }
+.sidebar .brand { color: var(--color-sidebar-strong); font-size: 25px; }
 .sidebar .brand-mark { background: var(--color-primary); color: var(--color-sidebar); }
 .sidebar .brand-dot { color: var(--color-primary); }
 .nav-label { color: var(--color-sidebar-text); font-size: 10px; letter-spacing: 2px; margin: 46px 12px 14px; }
 .nav-item { display: flex; align-items: center; gap: 14px; color: var(--color-sidebar-text); padding: 12px; border-radius: 8px; margin-bottom: 5px; text-decoration: none; }
 .nav-item > span:first-child { width: 22px; text-align: center; font-size: 21px; }
-.nav-item:hover, .nav-item.active { background: rgb(255 255 255 / 8%); color: var(--color-surface); }
+.nav-item:hover, .nav-item.active { background: rgb(255 255 255 / 8%); color: var(--color-sidebar-strong); }
 .nav-item.active { box-shadow: inset 3px 0 var(--color-primary); }
 .sidebar .profile { margin-top: auto; display: flex; gap: 12px; align-items: center; border-top: 1px solid rgb(255 255 255 / 15%); padding-top: 22px; }
 .sidebar .profile div { min-width: 0; overflow-wrap: anywhere; }
@@ -150,7 +192,7 @@ button:disabled { cursor: not-allowed; }
 // Finomítások: átmenetek, fókusz, select-nyíl, kártyaárnyék.
 .button { transition: background .15s, border-color .15s, box-shadow .15s, transform .1s; }
 .button:active:not(:disabled) { transform: translateY(1px); }
-.button-primary:hover:not(:disabled) { box-shadow: 0 6px 16px rgb(16 43 62 / 14%); }
+.button-primary:hover:not(:disabled) { box-shadow: 0 6px 16px rgb(var(--color-shade) / 14%); }
 .button-secondary:hover:not(:disabled) { border-color: var(--color-muted); }
 .button-danger:hover:not(:disabled) { filter: brightness(.92); }
 .form-input { transition: border-color .15s, box-shadow .15s; }
@@ -159,16 +201,17 @@ button:disabled { cursor: not-allowed; }
 .form-input[aria-invalid='true']:focus { border-color: var(--color-error); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-error) 16%, transparent); }
 .form-input:disabled { background-color: var(--color-background); color: var(--color-muted); cursor: not-allowed; }
 select.form-input { appearance: none; padding-right: 42px; cursor: pointer; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='m1 1.5 5 5 5-5' stroke='%23738491' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 16px center; background-size: 12px 8px; }
-.panel { box-shadow: 0 1px 3px rgb(16 43 62 / 4%); }
+.theme-dark select.form-input { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='m1 1.5 5 5 5-5' stroke='%239fb2c1' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.panel { box-shadow: 0 1px 3px rgb(var(--color-shade) / 4%); }
 .alert-error, .alert-success { border: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
 .alert-error p, .alert-success p { margin: 0; }
 .alert-error p + p { margin-top: 4px; }
 .alert-error > .button { margin-top: 12px; }
 .badge { font-weight: 600; }
 .nav-item, .signout, .text-button { transition: background .15s, color .15s; }
-.signout:hover { color: var(--color-surface); }
+.signout:hover { color: var(--color-sidebar-strong); }
 .text-button:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
-.modal { box-shadow: 0 24px 60px rgb(16 43 62 / 22%); }
+.modal { box-shadow: 0 24px 60px rgb(var(--color-shade) / 22%); }
 
 // Inline SVG ikonok (mobil fejléc, fülsáv, Több oldal)
 .icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
@@ -192,7 +235,7 @@ select.form-input { appearance: none; padding-right: 42px; cursor: pointer; back
 .icon-row.switch-line > .icon { margin-top: 0; }
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 50px; font-weight: 600; cursor: pointer; }
 .switch { appearance: none; position: relative; flex: none; width: 46px; height: 26px; margin: 0; border-radius: 13px; background: var(--color-border); cursor: pointer; transition: background .15s; }
-.switch::before { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--color-surface); box-shadow: 0 1px 3px rgb(0 0 0 / 25%); transition: transform .15s; }
+.switch::before { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 25%); transition: transform .15s; }
 .switch:checked { background: var(--color-primary); }
 .switch:checked::before { transform: translateX(20px); }
 .modal-back { display: none; }

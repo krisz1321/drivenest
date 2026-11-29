@@ -24,8 +24,8 @@ Chart.register(DoughnutController, ArcElement, LineController, LineElement, Poin
 
 // Diagramszínek (a kategóriák mindenhol ugyanazt a színt kapják)
 const COLORS = { refueling: '#d9943b', service: '#2a78d6', expense: '#1baf7a', distance: '#e87ba4' };
-const MUTED = '#738491';
-const GRID = '#e1e7ec';
+// Rács, felirat és keret a téma színeiből jön (világos/sötét)
+const themeColor = (canvas: HTMLCanvasElement, name: string) => getComputedStyle(canvas).getPropertyValue(name).trim();
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Egy óraállás a futás diagramhoz
@@ -227,7 +227,7 @@ export class StatisticsPageComponent implements OnInit {
         datasets: [{
           data: costs.map(c => c.amount),
           backgroundColor: costs.map(c => c.color),
-          borderColor: '#ffffff',
+          borderColor: themeColor(canvas, '--color-surface'),
           borderWidth: 2
         }]
       },
@@ -281,14 +281,14 @@ export class StatisticsPageComponent implements OnInit {
             borderWidth: 2,
             pointRadius: 4,
             pointHoverRadius: 6,
-            pointBorderColor: '#ffffff',
+            pointBorderColor: themeColor(canvas, '--color-surface'),
             pointBorderWidth: 2
           },
           {
             label: 'Átlag',
             data: values.map(() => average),
-            borderColor: MUTED,
-            backgroundColor: MUTED,
+            borderColor: themeColor(canvas, '--color-muted'),
+            backgroundColor: themeColor(canvas, '--color-muted'),
             borderWidth: 1.5,
             borderDash: [6, 4],
             pointRadius: 0,
@@ -299,7 +299,7 @@ export class StatisticsPageComponent implements OnInit {
       options: {
         maintainAspectRatio: false,
         interaction: { mode: 'index', intersect: false },
-        scales: this.axes(false),
+        scales: this.axes(canvas, false),
         plugins: {
           tooltip: {
             callbacks: {
@@ -331,7 +331,7 @@ export class StatisticsPageComponent implements OnInit {
       },
       options: {
         maintainAspectRatio: false,
-        scales: this.axes(false),
+        scales: this.axes(canvas, false),
         plugins: {
           tooltip: {
             callbacks: {
@@ -345,8 +345,9 @@ export class StatisticsPageComponent implements OnInit {
 
   // Egymásra rakott oszlopok, kategóriánként
   private createMonthlyCostChart(canvas: HTMLCanvasElement) {
+    const surface = themeColor(canvas, '--color-surface');
     const dataset = (label: string, color: string, values: number[]) => ({
-      label, data: values, backgroundColor: color, borderColor: '#ffffff', borderWidth: { top: 2 }, maxBarThickness: 32
+      label, data: values, backgroundColor: color, borderColor: surface, borderWidth: { top: 2 }, maxBarThickness: 32
     });
 
     return new Chart(canvas, {
@@ -362,7 +363,7 @@ export class StatisticsPageComponent implements OnInit {
       options: {
         maintainAspectRatio: false,
         interaction: { mode: 'index', intersect: false },
-        scales: this.axes(true),
+        scales: this.axes(canvas, true),
         plugins: {
           tooltip: {
             callbacks: {
@@ -382,7 +383,7 @@ export class StatisticsPageComponent implements OnInit {
   private createOdometerChart(canvas: HTMLCanvasElement) {
     const day = (date: string) => Date.parse(date + 'T00:00:00Z') / DAY_MS;
     const toDate = (value: number) => new Date(value * DAY_MS).toISOString().slice(0, 10);
-    const axes = this.axes(false);
+    const axes = this.axes(canvas, false);
 
     return new Chart(canvas, {
       type: 'line',
@@ -395,7 +396,7 @@ export class StatisticsPageComponent implements OnInit {
           borderWidth: 2,
           pointRadius: 4,
           pointHoverRadius: 6,
-          pointBorderColor: '#ffffff',
+          pointBorderColor: themeColor(canvas, '--color-surface'),
           pointBorderWidth: 2,
           clip: false
         }]
@@ -422,10 +423,12 @@ export class StatisticsPageComponent implements OnInit {
   }
 
   // Halvány rácsvonalak, az x tengelyen nincs rács
-  private axes(stacked: boolean) {
+  private axes(canvas: HTMLCanvasElement, stacked: boolean) {
+    const grid = themeColor(canvas, '--color-border');
+    const muted = themeColor(canvas, '--color-muted');
     return {
-      x: { stacked, grid: { display: false }, border: { color: GRID }, ticks: { color: MUTED, maxRotation: 0, autoSkip: true } },
-      y: { stacked, grid: { color: GRID }, border: { display: false }, ticks: { color: MUTED, maxTicksLimit: 5 } }
+      x: { stacked, grid: { display: false }, border: { color: grid }, ticks: { color: muted, maxRotation: 0, autoSkip: true } },
+      y: { stacked, grid: { color: grid }, border: { display: false }, ticks: { color: muted, maxTicksLimit: 5 } }
     };
   }
 
