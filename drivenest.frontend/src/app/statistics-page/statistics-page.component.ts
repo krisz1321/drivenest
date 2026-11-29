@@ -1,11 +1,12 @@
 import { Component, DestroyRef, ElementRef, OnInit, ViewChild, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Subscription, finalize, forkJoin } from 'rxjs';
 import { AppShellComponent } from '../layout/app-shell.component';
 import { ProfileService } from '../services/profile.service';
 import { Vehicle, VehicleService } from '../services/vehicle.service';
+import { SelectedVehicleService } from '../services/selected-vehicle.service';
 import { ConsumptionSegment, MonthlyStats, StatsService, StatsSummary } from '../services/stats.service';
 import { RefuelingService } from '../services/refueling.service';
 import { ServiceRecordService } from '../services/service-record.service';
@@ -49,6 +50,8 @@ export class StatisticsPageComponent implements OnInit {
   private readonly expenseApi = inject(ExpenseService);
   private readonly profile = inject(ProfileService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly selected = inject(SelectedVehicleService);
+  private readonly vehicleId$ = toObservable(this.selected.vehicleId);
 
   vehicles: Vehicle[] = [];
   vehicleId = 0;
@@ -105,6 +108,13 @@ export class StatisticsPageComponent implements OnInit {
     Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
     Chart.defaults.locale = 'hu-HU';
     this.load();
+    // Mobilon a fejlécben választott autó: ha ott váltanak, itt is újratöltünk.
+    this.vehicleId$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(id => {
+      if (this.vehicles.length && id && id !== this.vehicleId) {
+        this.vehicleId = id;
+        this.loadSummary();
+      }
+    });
     this.destroyRef.onDestroy(() => {
       this.costChart?.destroy();
       this.trendChart?.destroy();
@@ -128,11 +138,17 @@ export class StatisticsPageComponent implements OnInit {
     ).subscribe({
       next: result => {
         this.vehicles = result.vehicles;
-        if (!this.vehicles.some(v => v.id === this.vehicleId)) this.vehicleId = this.vehicles[0]?.id ?? 0;
+        this.vehicleId = this.selected.pick(this.vehicles)?.id ?? 0;
         this.loadSummary();
       },
       error: () => this.loadError = 'Az adatokat nem sikerült betölteni. Próbáld újra.'
     });
+  }
+
+  // Asztalon az oldal saját választója is a közös kiválasztást állítja.
+  chooseVehicle(id: number) {
+    this.selected.select(id);
+    this.loadSummary();
   }
 
   // Járműváltáskor a régi kérést eldobjuk, hogy ne az jöjjön meg később.

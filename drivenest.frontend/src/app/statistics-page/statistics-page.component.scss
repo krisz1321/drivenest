@@ -77,4 +77,6 @@ h1 { margin-bottom: 4px; font-size: 26px; letter-spacing: -.6px; }
   .page-heading { align-items: stretch; flex-direction: column; }
   .filters { flex-direction: column; }
   .filters .form-field, .filters .form-field:first-child { min-width: 0; }
+  // telefonon a fejlécben választunk autót
+  .vehicle-field { display: none; }
 }

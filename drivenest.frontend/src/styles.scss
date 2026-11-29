@@ -21,6 +21,23 @@
   --color-sidebar-text: #aabccb;
   --color-warning: #9c7038;
   --color-warning-soft: #fff7e9;
+  // Mobil fejléc, fülsáv és idővonal (Mustár téma)
+  --color-header: #dcae45;
+  --color-header-text: #221806;
+  --color-header-muted: #463410;
+  --color-header-pill: rgb(255 255 255 / 35%);
+  --color-car-icon: #102b3e;
+  --color-car-icon-text: #f0c27f;
+  --color-event-icon: #263747;
+  --color-fuel: #f3c88a;
+  --color-service: #c6d9ee;
+  --color-expense: #f4c4bb;
+  --color-reminder: #dde4ea;
+  --color-status-overdue: #b42332;
+  --color-status-soon: #85591f;
+  --color-status-ok: #237354;
+  --color-tab-active: #85591f;
+  --color-row-open: #fafbfc;
 }
 
 *, *::before, *::after { box-sizing: border-box; }

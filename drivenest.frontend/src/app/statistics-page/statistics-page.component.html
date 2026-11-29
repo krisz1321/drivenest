@@ -6,9 +6,9 @@
     </div>
     @if (vehicles.length) {
       <div class="filters">
-        <div class="form-field">
+        <div class="form-field vehicle-field">
           <label for="stats-car">Jármű</label>
-          <select id="stats-car" class="form-input" [(ngModel)]="vehicleId" (ngModelChange)="loadSummary()">
+          <select id="stats-car" class="form-input" [(ngModel)]="vehicleId" (ngModelChange)="chooseVehicle($event)">
             @for (car of vehicles; track car.id) {
               <option [ngValue]="car.id">{{ car.make }} {{ car.model }} · {{ car.licensePlate }}</option>
             }
