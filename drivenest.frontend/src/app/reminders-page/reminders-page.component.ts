@@ -2,7 +2,7 @@ import { Component, DestroyRef, OnInit, ViewChild, inject } from '@angular/core'
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { finalize, forkJoin, map, of, switchMap } from 'rxjs';
 import { AppShellComponent } from '../layout/app-shell.component';
 import { SelectedVehicleService } from '../services/selected-vehicle.service';
@@ -31,6 +31,7 @@ export class RemindersPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly selected = inject(SelectedVehicleService);
+  private readonly vehicleId$ = toObservable(this.selected.vehicleId);
   private newRequested = false;
 
   readonly warningDays = WARNING_DAYS;
@@ -53,6 +54,8 @@ export class RemindersPageComponent implements OnInit {
 
   ngOnInit() {
     this.load();
+    // A fejlécben kiválasztott autó emlékeztetői látszanak.
+    this.vehicleId$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(id => this.vehicleFilter = id ?? 0);
     newEntryRequests(this.route, this.router).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       this.newRequested = true;
       this.openRequested();
