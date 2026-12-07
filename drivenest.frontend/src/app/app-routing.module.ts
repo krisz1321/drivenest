@@ -24,6 +24,7 @@ const routes: Routes = [
   { path: 'expenses', component: ExpensesPageComponent, canActivate: [authGuard] },
   { path: 'service', component: ServicePageComponent, canActivate: [authGuard] },
   { path: 'reminders', component: RemindersPageComponent, canActivate: [authGuard] },
+  { path: 'statistics', loadComponent: () => import('./statistics-page/statistics-page.component').then(m => m.StatisticsPageComponent), canActivate: [authGuard] },
   { path: 'audit', component: AuditPageComponent, canActivate: [authGuard] },
   { path: 'settings', component: SettingsPageComponent, canActivate: [authGuard] },
   { path: '**', redirectTo: 'login' }

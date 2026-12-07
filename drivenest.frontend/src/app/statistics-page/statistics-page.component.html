@@ -1,0 +1,187 @@
+<app-shell active="statistics" section="Statisztikák">
+  <header class="page-heading">
+    <div>
+      <h1>Statisztikák</h1>
+      <p class="muted">Költségek, megtett táv, tankolás és fogyasztás járművenként.</p>
+    </div>
+    @if (vehicles.length) {
+      <div class="filters">
+        <div class="form-field">
+          <label for="stats-car">Jármű</label>
+          <select id="stats-car" class="form-input" [(ngModel)]="vehicleId" (ngModelChange)="loadSummary()">
+            @for (car of vehicles; track car.id) {
+              <option [ngValue]="car.id">{{ car.make }} {{ car.model }} · {{ car.licensePlate }}</option>
+            }
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="stats-period">Időszak</label>
+          <select id="stats-period" class="form-input" [(ngModel)]="period" (ngModelChange)="loadSummary()">
+            @for (p of periods; track p.value) {
+              <option [ngValue]="p.value">{{ p.label }}</option>
+            }
+          </select>
+        </div>
+      </div>
+    }
+  </header>
+
+  @if (loading || loadingSummary) {
+    <div class="panel empty-state" role="status">Statisztika betöltése…</div>
+  } @else if (loadError) {
+    <div class="alert-error" role="alert">
+      <p>{{ loadError }}</p>
+      <button type="button" class="button button-secondary button-compact" (click)="load()">Újrapróbálás</button>
+    </div>
+  } @else if (!vehicles.length) {
+    <div class="panel empty-state">
+      <h2>Még nincs jármű</h2>
+      <p>Először adj hozzá egy járművet a garázsodhoz.</p>
+      <a class="button button-primary button-compact" routerLink="/garage">Garázs megnyitása</a>
+    </div>
+  } @else if (summary && !summary.refuelingCount && !summary.totalCost) {
+    <div class="panel empty-state">
+      <h2>Nincs adat</h2>
+      <p>Ebben az időszakban nincs bejegyzés ennél a járműnél.</p>
+    </div>
+  } @else if (summary) {
+    @let s = summary;
+    <section class="stat-grid" aria-label="Általános statisztika">
+      <article class="panel stat-card">
+        <div class="card-label">Összköltség<span class="stat-icon" aria-hidden="true">¤</span></div>
+        <strong>{{ number(s.totalCost) }} <small>{{ unit }}</small></strong>
+        <p>{{ s.days }} nap alatt</p>
+      </article>
+      <article class="panel stat-card">
+        <div class="card-label">Költség / nap<span class="stat-icon" aria-hidden="true">◷</span></div>
+        <strong>{{ number(s.costPerDay) }} <small>{{ unit }}</small></strong>
+      </article>
+      <article class="panel stat-card">
+        <div class="card-label">Költség / {{ distanceUnit }}<span class="stat-icon" aria-hidden="true">▥</span></div>
+        <strong>{{ number(costPerDistance(s.costPerKm), 2) }} <small>{{ unit }}</small></strong>
+      </article>
+      <article class="panel stat-card">
+        <div class="card-label">Megtett táv<span class="stat-icon" aria-hidden="true">▱</span></div>
+        <strong>{{ number(distance(s.distanceKm)) }} <small>{{ distanceUnit }}</small></strong>
+      </article>
+      <article class="panel stat-card">
+        <div class="card-label">Napi átlag<span class="stat-icon" aria-hidden="true">≡</span></div>
+        <strong>{{ number(distancePerDay(s.kmPerDay), 1) }} <small>{{ distanceUnit }}</small></strong>
+      </article>
+    </section>
+
+    <div class="panel-row">
+      <section class="panel" aria-label="Tankolás">
+        <div class="panel-heading">
+          <h2>Tankolás</h2>
+        </div>
+        <dl class="stat-list">
+          <div><dt>Tankolások száma</dt><dd>{{ s.refuelingCount }}</dd></div>
+          <div><dt>Összes mennyiség</dt><dd>{{ number(volume(s.totalLiters), 2) }} {{ volumeUnit }}</dd></div>
+          <div><dt>Tankolásra költve</dt><dd>{{ number(s.refuelingCost) }} {{ unit }}</dd></div>
+          <div><dt>Átlagos egységár</dt><dd>{{ number(pricePerVolume(s.averagePricePerLiter), 2) }} {{ unit }}/{{ volumeUnit }}</dd></div>
+          <div><dt>Átlag mennyiség / tankolás</dt><dd>{{ number(volume(s.averageLiters), 2) }} {{ volumeUnit }}</dd></div>
+          <div><dt>Átlag összeg / tankolás</dt><dd>{{ number(s.averageRefuelingCost) }} {{ unit }}</dd></div>
+        </dl>
+      </section>
+
+      <section class="panel" aria-label="Fogyasztás">
+        <div class="panel-heading">
+          <h2>Fogyasztás</h2>
+          <span class="muted">{{ consumptionUnit }}</span>
+        </div>
+        <dl class="stat-list">
+          <div><dt>Átlagos</dt><dd>{{ number(consumption(s.averageLitersPer100Km), 2) }}</dd></div>
+          <div><dt>Legjobb</dt><dd>{{ number(consumption(s.bestLitersPer100Km), 2) }}</dd></div>
+          <div><dt>Legrosszabb</dt><dd>{{ number(consumption(s.worstLitersPer100Km), 2) }}</dd></div>
+          <div><dt>Utolsó</dt><dd>{{ number(consumption(s.lastLitersPer100Km), 2) }}</dd></div>
+        </dl>
+        @if (s.averageLitersPer100Km === null) {
+          <p class="muted hint">A fogyasztáshoz legalább két tele tankolás kell.</p>
+        }
+      </section>
+    </div>
+
+    <section class="panel chart-panel" aria-label="Fogyasztási trend">
+      <div class="panel-heading">
+        <h2>Fogyasztási trend</h2>
+        @if (segments.length) {
+          <div class="legend">
+            <span><i class="legend-line"></i>Fogyasztás</span>
+            <span><i class="legend-line dashed"></i>Átlag</span>
+            <span class="muted">{{ consumptionUnit }}</span>
+          </div>
+        }
+      </div>
+      @if (segments.length) {
+        <div class="chart-box trend">
+          <canvas #trendChart role="img" aria-label="Fogyasztás tele tanktól tele tankig, időrendben"></canvas>
+        </div>
+      } @else {
+        <p class="muted hint">Ebben az időszakban nincs lezárt fogyasztási szakasz (két tele tankolás között).</p>
+      }
+    </section>
+
+    <section class="panel chart-panel" aria-label="Futás">
+      <div class="panel-heading">
+        <h2>Futás</h2>
+        <span class="muted">óraállás, {{ distanceUnit }}</span>
+      </div>
+      @if (readings.length) {
+        <div class="chart-box trend">
+          <canvas #odometerChart role="img" aria-label="Kilométeróra-állás az idő függvényében"></canvas>
+        </div>
+      } @else {
+        <p class="muted hint">Ebben az időszakban nincs rögzített óraállás.</p>
+      }
+    </section>
+
+    <div class="panel-row">
+      <section class="panel" aria-label="Havi megtett táv">
+        <div class="panel-heading">
+          <h2>Havi megtett táv</h2>
+          <span class="muted">{{ distanceUnit }}</span>
+        </div>
+        <div class="chart-box monthly">
+          <canvas #distanceChart role="img" aria-label="Havi megtett táv oszlopdiagram"></canvas>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Havi költség">
+        <div class="panel-heading">
+          <h2>Havi költség</h2>
+          <div class="legend">
+            @for (cost of costs; track cost.label) {
+              <span><i class="dot" [style.background]="cost.color"></i>{{ cost.label }}</span>
+            }
+          </div>
+        </div>
+        <div class="chart-box monthly">
+          <canvas #monthlyCostChart role="img" aria-label="Havi költség kategóriánként, oszlopdiagram"></canvas>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel" aria-label="Költségmegoszlás">
+      <div class="panel-heading">
+        <h2>Költségmegoszlás</h2>
+      </div>
+      <div class="cost-layout">
+        <div class="chart-box donut">
+          <canvas #costChart role="img" aria-label="Költségmegoszlás fánkdiagram"></canvas>
+        </div>
+        <div>
+          @for (cost of costs; track cost.label) {
+            <div class="cost-row">
+              <div><span><i class="dot" [style.background]="cost.color"></i>{{ cost.label }}</span><strong>{{ number(cost.amount) }} {{ unit }} ({{ number(percent(cost.amount), 1) }}%)</strong></div>
+              <div class="bar-track" aria-hidden="true">
+                <div class="bar-fill" [style.width.%]="percent(cost.amount)" [style.background]="cost.color"></div>
+              </div>
+            </div>
+          }
+          <div class="cost-total"><span>Összesen</span><strong>{{ number(s.totalCost) }} {{ unit }}</strong></div>
+        </div>
+      </div>
+    </section>
+  }
+</app-shell>
