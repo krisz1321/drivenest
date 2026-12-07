@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations.Schema;
+
 namespace Drivenest.Api.Data.Entities
 {
     public class Vehicle
@@ -12,9 +14,10 @@ namespace Drivenest.Api.Data.Entities
 
         public string? Vin { get; set; }
 
-        public string Make { get; set; } = string.Empty;
+        public int? VehicleModelID { get; set; }
 
-        public string Model { get; set; } = string.Empty;
+        public string CustomMake { get; set; } = string.Empty;
+        public string CustomModel { get; set; } = string.Empty;
 
         public short? Year { get; set; }
 
@@ -29,5 +32,13 @@ namespace Drivenest.Api.Data.Entities
         public ApplicationUser User { get; set; } = null!;
 
         public FuelType FuelType { get; set; } = null!;
+
+        public VehicleModel? VehicleModel { get; set; }
+
+        [NotMapped]
+        public string Make => VehicleModel?.VehicleBrand?.BrandName ?? CustomMake;
+
+        [NotMapped]
+        public string Model => VehicleModel?.ModelName ?? CustomModel;
     }
 }

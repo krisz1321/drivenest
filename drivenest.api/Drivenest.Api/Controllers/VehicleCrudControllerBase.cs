@@ -12,6 +12,8 @@ namespace Drivenest.Api.Controllers;
 
 [ApiController]
 [Authorize]
+[ProducesResponseType(StatusCodes.Status401Unauthorized)]
+[ProducesResponseType(StatusCodes.Status404NotFound)]
 public abstract class VehicleCrudControllerBase : ControllerBase
 {
     private readonly AppDbContext _db;
@@ -32,15 +34,19 @@ public abstract class VehicleCrudControllerBase : ControllerBase
     }
 
     [HttpGet]
+    [ProducesResponseType(typeof(List<VehicleDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<List<VehicleDto>>> GetAll(CancellationToken cancellationToken)
     {
         return await OwnedVehicles.AsNoTracking().OrderBy(v => v.Id)
             .Select(v => new VehicleDto(v.Id, v.FuelTypeId, v.LicensePlate, v.Vin,
-                v.Make, v.Model, v.Year, v.InitialKm, v.CurrentKm))
+                v.VehicleModelID, v.CustomMake, v.CustomModel,
+                v.Year, v.InitialKm, v.CurrentKm))
             .ToListAsync(cancellationToken);
     }
 
     [HttpGet("{id:int}")]
+    [ProducesResponseType(typeof(VehicleDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<VehicleDto>> GetById(int id, CancellationToken cancellationToken)
     {
         var vehicle = await OwnedVehicles.AsNoTracking().SingleOrDefaultAsync(v => v.Id == id, cancellationToken);
@@ -48,6 +54,9 @@ public abstract class VehicleCrudControllerBase : ControllerBase
     }
 
     [HttpPost]
+    [ProducesResponseType(typeof(VehicleDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<ActionResult<VehicleDto>> Create(VehicleRequest request, CancellationToken cancellationToken)
     {
         await ValidateReferences(request, null, cancellationToken);
@@ -62,6 +71,9 @@ public abstract class VehicleCrudControllerBase : ControllerBase
     }
 
     [HttpPut("{id:int}")]
+    [ProducesResponseType(typeof(VehicleDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<ActionResult<VehicleDto>> Update(int id, VehicleRequest request, CancellationToken cancellationToken)
     {
         var vehicle = await OwnedVehicles.SingleOrDefaultAsync(v => v.Id == id, cancellationToken);
@@ -85,6 +97,8 @@ public abstract class VehicleCrudControllerBase : ControllerBase
     }
 
     [HttpDelete("{id:int}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
     {
         var vehicle = await OwnedVehicles.SingleOrDefaultAsync(v => v.Id == id, cancellationToken);
@@ -107,6 +121,10 @@ public abstract class VehicleCrudControllerBase : ControllerBase
     {
         if (!await _db.FuelTypes.AnyAsync(f => f.Id == request.FuelTypeId, cancellationToken))
             ModelState.AddModelError(nameof(request.FuelTypeId), "The fuel type does not exist.");
+
+        if (request.VehicleModelID is not null
+            && !await _db.VehicleModels.AnyAsync(m => m.Id == request.VehicleModelID, cancellationToken))
+            ModelState.AddModelError(nameof(request.VehicleModelID), "The vehicle model does not exist.");
 
         var plate = request.LicensePlate.Trim().ToUpperInvariant();
         var vehicles = OwnedVehicles;
@@ -150,13 +168,15 @@ public abstract class VehicleCrudControllerBase : ControllerBase
         vehicle.FuelTypeId = request.FuelTypeId;
         vehicle.LicensePlate = request.LicensePlate.Trim().ToUpperInvariant();
         vehicle.Vin = request.Vin?.Trim().ToUpperInvariant();
-        vehicle.Make = request.Make.Trim();
-        vehicle.Model = request.Model.Trim();
+        vehicle.VehicleModelID = request.VehicleModelID;
+        vehicle.CustomMake = request.VehicleModelID is null ? request.CustomMake!.Trim() : string.Empty;
+        vehicle.CustomModel = request.VehicleModelID is null ? request.CustomModel!.Trim() : string.Empty;
         vehicle.Year = request.Year;
         vehicle.InitialKm = request.InitialKm;
         vehicle.CurrentKm = request.CurrentKm;
     }
 
     private static VehicleDto ToDto(Vehicle v) => new(v.Id, v.FuelTypeId, v.LicensePlate,
-        v.Vin, v.Make, v.Model, v.Year, v.InitialKm, v.CurrentKm);
+        v.Vin, v.VehicleModelID, v.CustomMake, v.CustomModel,
+        v.Year, v.InitialKm, v.CurrentKm);
 }
