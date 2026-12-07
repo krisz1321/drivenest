@@ -2,9 +2,10 @@ import { Component, DestroyRef, OnInit, ViewChild, inject } from '@angular/core'
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { finalize, forkJoin, map, of, switchMap } from 'rxjs';
 import { AppShellComponent } from '../layout/app-shell.component';
+import { VehicleSelectComponent } from '../layout/vehicle-select.component';
 import { SelectedVehicleService } from '../services/selected-vehicle.service';
 import { newEntryRequests } from '../shared/new-entry';
 import { ProfileService } from '../services/profile.service';
@@ -16,7 +17,7 @@ import { ServiceDialogComponent } from './service-dialog.component';
 @Component({
   selector: 'app-service-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, AppShellComponent, ServiceDialogComponent],
+  imports: [CommonModule, FormsModule, RouterLink, AppShellComponent, VehicleSelectComponent, ServiceDialogComponent],
   templateUrl: './service-page.component.html',
   styleUrl: './service-page.component.scss'
 })
@@ -28,6 +29,7 @@ export class ServicePageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly selected = inject(SelectedVehicleService);
+  private readonly vehicleId$ = toObservable(this.selected.vehicleId);
   private newRequested = false;
 
   vehicles: Vehicle[] = [];
@@ -47,6 +49,8 @@ export class ServicePageComponent implements OnInit {
 
   ngOnInit() {
     this.load();
+    // A fejlécben kiválasztott autó látszik.
+    this.vehicleId$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(id => this.vehicleFilter = id ?? 0);
     newEntryRequests(this.route, this.router).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       this.newRequested = true;
       this.openRequested();
@@ -149,11 +153,10 @@ export class ServicePageComponent implements OnInit {
   }
 
   get hasFilter() {
-    return this.vehicleFilter !== 0 || this.categoryFilter !== 0;
+    return this.categoryFilter !== 0;
   }
 
   clearFilters() {
-    this.vehicleFilter = 0;
     this.categoryFilter = 0;
   }
 

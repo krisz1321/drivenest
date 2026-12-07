@@ -1,4 +1,6 @@
 <app-shell active="history" section="Előzmények">
+  <app-vehicle-select topbar [vehicles]="vehicles" [value]="vehicle?.id ?? 0" />
+
   <header class="page-heading">
     <h1>Előzmények</h1>
     @if (vehicle; as car) { <p class="muted">{{ car.make }} {{ car.model }} · {{ car.licensePlate }}</p> }

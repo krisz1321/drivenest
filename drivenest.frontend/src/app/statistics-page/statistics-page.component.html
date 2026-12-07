@@ -1,4 +1,6 @@
 <app-shell active="statistics" section="Statisztikák">
+  <app-vehicle-select topbar [vehicles]="vehicles" [value]="vehicleId" (picked)="chooseVehicle($event)" />
+
   <header class="page-heading">
     <div>
       <h1>Statisztikák</h1>
@@ -6,14 +8,6 @@
     </div>
     @if (vehicles.length) {
       <div class="filters">
-        <div class="form-field vehicle-field">
-          <label for="stats-car">Jármű</label>
-          <select id="stats-car" class="form-input" [(ngModel)]="vehicleId" (ngModelChange)="chooseVehicle($event)">
-            @for (car of vehicles; track car.id) {
-              <option [ngValue]="car.id">{{ car.make }} {{ car.model }} · {{ car.licensePlate }}</option>
-            }
-          </select>
-        </div>
         <div class="form-field">
           <label for="stats-period">Időszak</label>
           <select id="stats-period" class="form-input" [(ngModel)]="period" (ngModelChange)="loadSummary()">

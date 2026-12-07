@@ -12,7 +12,6 @@ h1 { margin-bottom: 4px; font-size: 26px; letter-spacing: -.6px; }
 .page-heading p { margin-bottom: 0; font-size: 13px; }
 .filters { display: flex; gap: 12px; }
 .filters .form-field { min-width: 180px; margin: 0; }
-.filters .form-field:first-child { min-width: 240px; }
 
 .stat-grid {
   display: grid;
@@ -76,7 +75,5 @@ h1 { margin-bottom: 4px; font-size: 26px; letter-spacing: -.6px; }
 @media (max-width: 600px) {
   .page-heading { align-items: stretch; flex-direction: column; }
   .filters { flex-direction: column; }
-  .filters .form-field, .filters .form-field:first-child { min-width: 0; }
-  // telefonon a fejlécben választunk autót
-  .vehicle-field { display: none; }
+  .filters .form-field { min-width: 0; }
 }

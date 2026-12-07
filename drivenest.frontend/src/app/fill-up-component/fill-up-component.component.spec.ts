@@ -43,6 +43,8 @@ describe('FillUpComponentComponent', () => {
   it('combines all owned vehicle fill-ups with car names and newest first', () => {
     load();
     expect(component.entries.map(e => e.id)).toEqual([2, 1]);
+    component.vehicleFilter = 0;
+    fixture.detectChanges();
     const text = fixture.nativeElement.querySelector('table').textContent;
     expect(text).toContain('Toyota Yaris');
     expect(text).toContain('ABC-123');

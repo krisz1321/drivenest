@@ -1,4 +1,6 @@
 <app-shell active="audit" section="Változásnapló">
+  <app-vehicle-select topbar [vehicles]="vehicles" [value]="vehicleFilter" [showAll]="true" (picked)="selectVehicle($event)" />
+
   <header class="page-heading">
     <h1>Változásnapló</h1>
     <p class="muted">Mit módosítottál, töröltél vagy adtál hozzá utólag a járműveidnél és a bejegyzéseidnél.</p>
@@ -23,7 +25,7 @@
 
       <!-- Szűrők -->
       <div class="filters">
-        <div class="form-field">
+        <div class="form-field vehicle-field">
           <label for="filter-car">Jármű</label>
           <select id="filter-car" class="form-input" [ngModel]="vehicleFilter" (ngModelChange)="selectVehicle($event)">
             <option [ngValue]="0">Összes jármű</option>

@@ -1,8 +1,9 @@
 import { Component, DestroyRef, ElementRef, Injector, OnInit, ViewChild, afterNextRender, inject } from '@angular/core';
 import { AbstractControl, FormBuilder, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { AppShellComponent } from '../layout/app-shell.component';
+import { VehicleSelectComponent } from '../layout/vehicle-select.component';
 import { ProfileService } from '../services/profile.service';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -27,7 +28,7 @@ const validDate = (control: AbstractControl) => {
 };
 
 @Component({
-  selector: 'app-fill-up-component', standalone: true, imports: [ReactiveFormsModule, AppShellComponent, CommonModule, RouterLink],
+  selector: 'app-fill-up-component', standalone: true, imports: [ReactiveFormsModule, AppShellComponent, VehicleSelectComponent, CommonModule, RouterLink],
   templateUrl: './fill-up-component.component.html', styleUrl: './fill-up-component.component.scss'
 })
 export class FillUpComponentComponent implements OnInit {
@@ -50,8 +51,12 @@ export class FillUpComponentComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly selected = inject(SelectedVehicleService);
+  private readonly vehicleId$ = toObservable(this.selected.vehicleId);
   private newRequested = false;
+  vehicleFilter = 0; // 0 = mindegyik
   entries: Refueling[] = [];
+  get filtered() { return this.entries.filter(e => this.vehicleFilter === 0 || e.vehicleId === this.vehicleFilter); }
+  get shownVehicles() { return this.vehicles.filter(v => this.vehicleFilter === 0 || v.id === this.vehicleFilter); }
   consumption: Record<number, Consumption> = {};
   loading = false;
   saving = false;
@@ -115,6 +120,8 @@ export class FillUpComponentComponent implements OnInit {
   get priceInvalid() { return this.submitted && this.unitPriceControl.invalid; }
   ngOnInit() {
     this.load();
+    // A fejlécben kiválasztott autó látszik.
+    this.vehicleId$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(id => this.vehicleFilter = id ?? 0);
     newEntryRequests(this.route, this.router).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => { this.newRequested = true; this.openRequested(); });
   }
   // Csak betöltés után nyitható meg, mert az űrlapnak kellenek a járművek.
@@ -151,7 +158,8 @@ export class FillUpComponentComponent implements OnInit {
     this.target = entry;
     this.errors = [];
     // Új tankolásnál a kiválasztott autó az alapértelmezett
-    const car = this.vehicles.find(v => v.id === this.selected.vehicleId()) ?? this.vehicles[0];
+    const car = this.vehicles.find(v => v.id === this.vehicleFilter)
+      ?? this.vehicles.find(v => v.id === this.selected.vehicleId()) ?? this.vehicles[0];
     this.form.reset({ vehicleId: car?.id ?? 0, date: today(),
       time: currentTime(), odometerKm: car?.currentKm ?? 0, liters: 0, totalAmount: 0, isFullTank: true }, { emitEvent: false });
     if (entry) {

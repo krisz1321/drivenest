@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Subscription, finalize, forkJoin } from 'rxjs';
 import { AppShellComponent } from '../layout/app-shell.component';
+import { VehicleSelectComponent } from '../layout/vehicle-select.component';
 import { ProfileService } from '../services/profile.service';
 import { Vehicle, VehicleService } from '../services/vehicle.service';
 import { SelectedVehicleService } from '../services/selected-vehicle.service';
@@ -38,7 +39,7 @@ interface Reading {
 @Component({
   selector: 'app-statistics-page',
   standalone: true,
-  imports: [FormsModule, RouterLink, AppShellComponent],
+  imports: [FormsModule, RouterLink, AppShellComponent, VehicleSelectComponent],
   templateUrl: './statistics-page.component.html',
   styleUrl: './statistics-page.component.scss'
 })
@@ -147,7 +148,7 @@ export class StatisticsPageComponent implements OnInit {
 
   // Asztalon az oldal saját választója is a közös kiválasztást állítja.
   chooseVehicle(id: number) {
-    this.selected.select(id);
+    this.vehicleId = id;
     this.loadSummary();
   }
 

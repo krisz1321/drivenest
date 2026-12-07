@@ -5,6 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { finalize, forkJoin, map, of, switchMap } from 'rxjs';
 import { AppShellComponent } from '../layout/app-shell.component';
+import { VehicleSelectComponent } from '../layout/vehicle-select.component';
 import { SelectedVehicleService } from '../services/selected-vehicle.service';
 import { newEntryRequests } from '../shared/new-entry';
 import { ProfileService } from '../services/profile.service';
@@ -19,7 +20,7 @@ const STATUS_ORDER: Record<ReminderStatus, number> = { overdue: 0, soon: 1, ok: 
 @Component({
   selector: 'app-reminders-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, AppShellComponent, ReminderDialogComponent],
+  imports: [CommonModule, FormsModule, RouterLink, AppShellComponent, VehicleSelectComponent, ReminderDialogComponent],
   templateUrl: './reminders-page.component.html',
   styleUrl: './reminders-page.component.scss'
 })
@@ -165,11 +166,10 @@ export class RemindersPageComponent implements OnInit {
   }
 
   get hasFilter() {
-    return this.vehicleFilter !== 0 || this.statusFilter !== '';
+    return this.statusFilter !== '';
   }
 
   clearFilters() {
-    this.vehicleFilter = 0;
     this.statusFilter = '';
   }
 

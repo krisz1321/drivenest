@@ -2,7 +2,7 @@
   <app-sidebar [active]="active" [displayName]="displayName" (signOut)="signOut()" />
 
   <main [attr.id]="active === 'dashboard' ? 'overview' : null">
-    <header class="topbar"><span>Garázs <span class="separator">/</span><strong>{{ section }}</strong></span><span class="date">{{ dateLabel }}</span></header>
+    <header class="topbar"><span>Garázs <span class="separator">/</span><strong>{{ section }}</strong></span><ng-content select="[topbar]" /><span class="date">{{ dateLabel }}</span></header>
     <header class="mobile-head">
       @if (vehicle; as car) {
         <button type="button" class="car-button" (click)="pickerOpen = !pickerOpen" [attr.aria-expanded]="pickerOpen" aria-label="Jármű választása">

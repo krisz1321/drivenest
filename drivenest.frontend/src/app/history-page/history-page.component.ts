@@ -3,6 +3,7 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { Subscription, forkJoin, of, switchMap, tap } from 'rxjs';
 import { AppShellComponent } from '../layout/app-shell.component';
+import { VehicleSelectComponent } from '../layout/vehicle-select.component';
 import { ProfileService } from '../services/profile.service';
 import { Vehicle, VehicleService } from '../services/vehicle.service';
 import { SelectedVehicleService } from '../services/selected-vehicle.service';
@@ -43,7 +44,7 @@ const MONTHS_IN = ['januárban', 'februárban', 'márciusban', 'áprilisban', 'm
 @Component({
   selector: 'app-history-page',
   standalone: true,
-  imports: [AppShellComponent, RouterLink],
+  imports: [AppShellComponent, VehicleSelectComponent, RouterLink],
   templateUrl: './history-page.component.html',
   styleUrl: './history-page.component.scss'
 })
@@ -75,7 +76,7 @@ export class HistoryPageComponent implements OnInit {
     this.load();
   }
 
-  // A fejlécben választott autó változásakor újratölt.
+  // A választott autó változásakor újratölt.
   load() {
     this.subscription?.unsubscribe();
     this.loading = true;

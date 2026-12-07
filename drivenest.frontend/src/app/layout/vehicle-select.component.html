@@ -1,0 +1,10 @@
+@if (vehicles.length) {
+  <select class="form-input" aria-label="Jármű" [ngModel]="value" (ngModelChange)="choose($event)">
+    @if (showAll) {
+      <option [ngValue]="0">Összes jármű</option>
+    }
+    @for (car of vehicles; track car.id) {
+      <option [ngValue]="car.id">{{ car.make }} {{ car.model }} · {{ car.licensePlate }}</option>
+    }
+  </select>
+}

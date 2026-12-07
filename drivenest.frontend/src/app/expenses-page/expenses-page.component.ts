@@ -3,9 +3,10 @@ import { CommonModule } from '@angular/common';
 import { AbstractControl, FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { finalize, forkJoin, map, of, switchMap } from 'rxjs';
 import { AppShellComponent } from '../layout/app-shell.component';
+import { VehicleSelectComponent } from '../layout/vehicle-select.component';
 import { SelectedVehicleService } from '../services/selected-vehicle.service';
 import { newEntryRequests } from '../shared/new-entry';
 import { ProfileService } from '../services/profile.service';
@@ -26,7 +27,7 @@ const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/B
 @Component({
   selector: 'app-expenses-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink, AppShellComponent],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink, AppShellComponent, VehicleSelectComponent],
   templateUrl: './expenses-page.component.html',
   styleUrl: './expenses-page.component.scss'
 })
@@ -38,6 +39,7 @@ export class ExpensesPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly selected = inject(SelectedVehicleService);
+  private readonly vehicleId$ = toObservable(this.selected.vehicleId);
   private newRequested = false;
 
   vehicles: Vehicle[] = [];
@@ -71,6 +73,8 @@ export class ExpensesPageComponent implements OnInit {
 
   ngOnInit() {
     this.load();
+    // A fejlécben kiválasztott autó látszik.
+    this.vehicleId$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(id => this.vehicleFilter = id ?? 0);
     newEntryRequests(this.route, this.router).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       this.newRequested = true;
       this.openRequested();
@@ -308,11 +312,10 @@ export class ExpensesPageComponent implements OnInit {
   }
 
   get hasFilter() {
-    return this.vehicleFilter !== 0 || this.categoryFilter !== 0;
+    return this.categoryFilter !== 0;
   }
 
   clearFilters() {
-    this.vehicleFilter = 0;
     this.categoryFilter = 0;
   }
 
