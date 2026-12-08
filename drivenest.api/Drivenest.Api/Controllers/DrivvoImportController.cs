@@ -59,11 +59,16 @@ public class DrivvoImportController : ControllerBase
 
         // Tankolások
         var oldRefuelings = await _db.Refuelings.AsNoTracking().Where(r => r.VehicleId == vehicleId).ToListAsync(cancellationToken);
+        var refuelingKeys = oldRefuelings.Select(r => (
+            r.Date,
+            Time: r.Time is { } t ? new TimeOnly(t.Hour, t.Minute) : (TimeOnly?)null,
+            r.OdometerKm, r.Liters, r.TotalAmount, r.IsFullTank)).ToHashSet();
         foreach (var row in data.Refuelings)
         {
             var date = DateOnly.FromDateTime(row.Date);
+            var time = new TimeOnly(row.Date.Hour, row.Date.Minute);
             // Liter nélküli sor (pl. elektromos töltés) és a már meglévő tankolás kimarad.
-            if (row.Liters <= 0 || oldRefuelings.Any(r => r.Date == date && r.OdometerKm == row.OdometerKm && r.Liters == row.Liters))
+            if (row.Liters <= 0 || !refuelingKeys.Add((date, (TimeOnly?)time, row.OdometerKm, row.Liters, row.TotalAmount, row.IsFullTank)))
             {
                 skipped++;
                 continue;
@@ -73,7 +78,7 @@ public class DrivvoImportController : ControllerBase
             {
                 VehicleId = vehicleId,
                 Date = date,
-                Time = new TimeOnly(row.Date.Hour, row.Date.Minute),
+                Time = time,
                 OdometerKm = row.OdometerKm,
                 Liters = row.Liters,
                 TotalAmount = row.TotalAmount,
@@ -88,6 +93,7 @@ public class DrivvoImportController : ControllerBase
         var expenseCategories = await _db.ExpenseCategories.Where(c => c.UserId == null || c.UserId == userId)
             .OrderBy(c => c.UserId).ToListAsync(cancellationToken);
         var oldExpenses = await _db.Expenses.AsNoTracking().Where(e => e.VehicleId == vehicleId).ToListAsync(cancellationToken);
+        var expenseKeys = new HashSet<(DateOnly Date, int OdometerKm, ExpenseCategory Category, decimal Amount)>();
         foreach (var row in data.Expenses)
         {
             if (row.Type == "")
@@ -105,7 +111,8 @@ public class DrivvoImportController : ControllerBase
                 expenseCategories.Add(category);
             }
 
-            if (oldExpenses.Any(e => e.Date == date && e.OdometerKm == row.OdometerKm && e.CategoryId == category.Id && e.Amount == row.Amount))
+            if ((category.Id > 0 && oldExpenses.Any(e => e.Date == date && e.OdometerKm == row.OdometerKm && e.CategoryId == category.Id && e.Amount == row.Amount))
+                || !expenseKeys.Add((date, row.OdometerKm, category, row.Amount)))
             {
                 skipped++;
                 continue;
@@ -172,16 +179,17 @@ public class DrivvoImportController : ControllerBase
             services++;
         }
 
-        // Egy mentés, így hibánál semmi nem kerül be.
+        await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
         try
         {
             await _db.SaveChangesAsync(cancellationToken);
+            await _db.UpdateCurrentKm(vehicleId, null, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException)
         {
             return Problem(statusCode: 400, title: "The file contains invalid data.");
         }
-        await _db.UpdateCurrentKm(vehicleId, null, cancellationToken);
 
         return new DrivvoImportResultDto(refuelings, expenses, services, skipped);
     }
