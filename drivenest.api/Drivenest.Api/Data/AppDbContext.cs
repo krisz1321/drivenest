@@ -19,6 +19,10 @@ namespace Drivenest.Api.Data
 
         public DbSet<Vehicle> Vehicles => Set<Vehicle>();
 
+        public DbSet<VehicleBrand> VehicleBrands => Set<VehicleBrand>();
+
+        public DbSet<VehicleModel> VehicleModels => Set<VehicleModel>();
+
         public DbSet<Refueling> Refuelings => Set<Refueling>();
 
         public DbSet<ServiceRecord> ServiceRecords => Set<ServiceRecord>();
@@ -28,6 +32,8 @@ namespace Drivenest.Api.Data
         public DbSet<Expense> Expenses => Set<Expense>();
 
         public DbSet<Reminder> Reminders => Set<Reminder>();
+
+        public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
         protected override void OnModelCreating(ModelBuilder builder)
         {

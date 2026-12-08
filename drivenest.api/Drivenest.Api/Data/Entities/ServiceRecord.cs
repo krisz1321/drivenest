@@ -6,6 +6,12 @@ namespace Drivenest.Api.Data.Entities
 
         public int VehicleId { get; set; }
 
+        public int? ReminderId { get; set; }
+
+        public string? ReminderTitle { get; set; }
+
+        public Reminder? Reminder { get; set; }
+
         public DateOnly Date { get; set; }
 
         public int OdometerKm { get; set; }
@@ -15,6 +21,12 @@ namespace Drivenest.Api.Data.Entities
         public string? Description { get; set; }
 
         public DateTime CreatedAt { get; set; }
+
+        public DateTime? UpdatedAt { get; set; }
+
+        // "drivvo", ha importból jött. Ilyenkor a CreatedAt az importálás ideje.
+        public string? ImportSource { get; set; }
+        public string? ImportRecordKey { get; set; }
 
         public Vehicle Vehicle { get; set; } = null!;
 

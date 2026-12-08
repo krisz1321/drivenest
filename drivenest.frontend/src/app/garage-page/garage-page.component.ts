@@ -5,12 +5,21 @@ import { AbstractControl, FormBuilder, FormControl, ReactiveFormsModule, Validat
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, finalize, forkJoin, of } from 'rxjs';
-import { FuelType, Vehicle, VehicleRequest, VehicleService } from '../services/vehicle.service';
+import { FuelType, Vehicle, VehicleBrand, VehicleModel, VehicleRequest, VehicleService } from '../services/vehicle.service';
 import { ProfileService } from '../services/profile.service';
 import { AppShellComponent } from '../layout/app-shell.component';
-import { distanceLabel, toDistance } from '../shared/units';
+import { Consumption, StatsService } from '../services/stats.service';
+import { consumptionLabel, distanceLabel, toConsumption, toDistance } from '../shared/units';
 import { VehicleRefuelingsComponent } from '../dashboard/vehicle-refuelings.component';
 import { VehicleServicesComponent } from './vehicle-services.component';
+import { VehicleImportComponent } from './vehicle-import.component';
+import { DrivvoImportPreview, ImportService } from '../services/import.service';
+
+type VehicleDialogMode = 'create' | 'edit' | 'delete' | 'import';
+interface DrivvoImportDraft {
+  file: File;
+  preview: DrivvoImportPreview;
+}
 
 function mileageOrder(form: AbstractControl): ValidationErrors | null {
   return form.get('currentKm')!.value < form.get('initialKm')!.value ? { mileageOrder: true } : null;
@@ -21,27 +30,38 @@ const integer = (control: AbstractControl): ValidationErrors | null =>
 @Component({
   selector: 'app-garage-page',
   standalone: true,
-  imports: [RouterLink, CommonModule, ReactiveFormsModule, AppShellComponent, VehicleRefuelingsComponent, VehicleServicesComponent],
+  imports: [RouterLink, CommonModule, ReactiveFormsModule, AppShellComponent, VehicleRefuelingsComponent, VehicleServicesComponent, VehicleImportComponent],
   templateUrl: './garage-page.component.html',
   styleUrl: './garage-page.component.scss'
 })
 export class GaragePageComponent implements OnInit {
   private readonly api = inject(VehicleService);
   private readonly profile = inject(ProfileService);
+  private readonly statsApi = inject(StatsService);
+  private readonly importApi = inject(ImportService);
   private readonly destroyRef = inject(DestroyRef);
   @ViewChild('vehicleDialog') dialog!: ElementRef<HTMLDialogElement>;
   vehicles: Vehicle[] = [];
+  consumption: Record<number, Consumption> = {};
   fuelTypes: FuelType[] = [];
+  brands: VehicleBrand[] = [];
+  models: VehicleModel[] = [];
   loading = true;
   saving = false;
   loadErrors: string[] = [];
   modalErrors: string[] = [];
   message = '';
-  mode: 'create' | 'edit' | 'delete' = 'create';
+  previewingImport = false;
+  importError = '';
+  importDraft: DrivvoImportDraft | null = null;
+  mode: VehicleDialogMode = 'create';
   target: Vehicle | null = null;
   readonly form = inject(FormBuilder).nonNullable.group({
-    make: ['', [Validators.required, Validators.pattern(/\S/), Validators.maxLength(50)]],
-    model: ['', [Validators.required, Validators.pattern(/\S/), Validators.maxLength(50)]],
+    source: ['catalog' as 'catalog' | 'custom'],
+    brandId: [0],
+    vehicleModelID: new FormControl<number | null>(null),
+    customMake: ['', [Validators.maxLength(50)]],
+    customModel: ['', [Validators.maxLength(50)]],
     licensePlate: ['', [Validators.required, Validators.pattern(/\S/), Validators.maxLength(20)]],
     fuelTypeId: [0, [Validators.required, Validators.min(1), integer]],
     vin: ['', [Validators.pattern(/^[A-Za-z0-9]{17}$/)]],
@@ -52,7 +72,14 @@ export class GaragePageComponent implements OnInit {
 
   get loadError() { return this.loadErrors.join(' '); }
   get currency() { return this.profile.preferences().currency; }
-  get modalTitle() { return this.mode === 'create' ? 'Jármű hozzáadása' : this.mode === 'edit' ? 'Jármű szerkesztése' : 'Jármű törlése'; }
+  get modalTitle() {
+    switch (this.mode) {
+      case 'create': return 'Jármű hozzáadása';
+      case 'edit': return 'Jármű szerkesztése';
+      case 'delete': return 'Jármű törlése';
+      case 'import': return 'Importálás Drivvo-ból';
+    }
+  }
   name(vehicle: Vehicle) { return `${vehicle.make} ${vehicle.model}`; }
   number(value: number) { return value.toLocaleString('hu-HU'); }
   fuelName(id: number) { return this.fuelTypes.find(f => f.id === id)?.name ?? '—'; }
@@ -77,12 +104,17 @@ export class GaragePageComponent implements OnInit {
     forkJoin({
       vehicles: this.api.list().pipe(catchError(() => { this.loadErrors.push('A járművek betöltése nem sikerült. Próbáld újra.'); return of(null); })),
       fuelTypes: this.api.fuelTypes().pipe(catchError(() => { this.loadErrors.push('Az üzemanyagtípusok nem érhetők el. A jármű mentéséhez próbáld újra a betöltést.'); return of(null); })),
+      brands: this.api.brands().pipe(catchError(() => { this.loadErrors.push('A járműmárkák nem érhetők el.'); return of(null); })),
+      models: this.api.models().pipe(catchError(() => { this.loadErrors.push('A járműmodellek nem érhetők el.'); return of(null); })),
       user: this.profile.load().pipe(catchError(() => { this.loadErrors.push('A profil betöltése nem sikerült.'); return of(null); }))
     }).pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.loading = false)).subscribe(result => {
       if (result.vehicles !== null) {
         this.vehicles = result.vehicles;
+        this.loadConsumption();
       }
       if (result.fuelTypes !== null) this.fuelTypes = result.fuelTypes;
+      if (result.brands !== null) this.brands = result.brands;
+      if (result.models !== null) this.models = result.models;
     });
   }
 
@@ -90,32 +122,117 @@ export class GaragePageComponent implements OnInit {
   // Tankolás/szerviz mentése után a szerver frissíti az óraállást, ezért újratöltjük a járműveket.
   refreshVehicles() {
     this.api.list().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: vehicles => this.vehicles = vehicles,
+      next: vehicles => { this.vehicles = vehicles; this.loadConsumption(); },
       error: () => {} // ha nem sikerül, marad a régi lista
     });
   }
 
-  open(mode: 'create' | 'edit' | 'delete', vehicle: Vehicle | null = null) {
-    if (this.saving || (mode !== 'create' && !vehicle)) return;
+  // Ha egy jármű fogyasztása nem töltődik be, annál N/A marad.
+  private loadConsumption() {
+    for (const vehicle of this.vehicles) {
+      this.statsApi.consumption(vehicle.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: result => this.consumption = { ...this.consumption, [vehicle.id]: result }, error: () => {}
+      });
+    }
+  }
+
+  averageConsumption(vehicle: Vehicle) {
+    const value = this.consumption[vehicle.id]?.averageLitersPer100Km ?? null;
+    const unit = this.profile.preferences().consumptionUnit;
+    return value === null ? 'N/A' : `${toConsumption(value, unit).toLocaleString('hu-HU')} ${consumptionLabel(unit)}`;
+  }
+
+  selectDrivvoFile(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || this.previewingImport || this.saving) return;
+
+    this.previewingImport = true;
+    this.importError = '';
+    this.message = '';
+    this.importApi.previewDrivvo(file)
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.previewingImport = false))
+      .subscribe({
+        next: preview => {
+          if (this.vehicleId === null && !this.dialog.nativeElement.open) {
+            this.open('import', null, { file, preview });
+          }
+        },
+        error: (error: HttpErrorResponse) => {
+          if (error.error?.title === 'The file is too large.') {
+            this.importError = 'A CSV fájl legfeljebb 5 MB méretű lehet.';
+          } else if (error.status === 400) {
+            this.importError = 'A fájlt nem sikerült beolvasni. Válaszd ki a Drivvo-ból exportált CSV fájlt.';
+          } else {
+            this.importError = this.errors(error).join(' ');
+          }
+        }
+      });
+  }
+
+  open(mode: VehicleDialogMode, vehicle: Vehicle | null = null, importDraft: DrivvoImportDraft | null = null) {
+    if (this.saving || ((mode === 'edit' || mode === 'delete') && !vehicle)) return;
     this.mode = mode;
     this.target = vehicle;
+    this.importDraft = importDraft;
     this.modalErrors = [];
-    this.form.reset({ make: '', model: '', licensePlate: '', fuelTypeId: this.fuelTypes[0]?.id ?? 0,
-      vin: '', year: null, initialKm: 0, currentKm: 0 });
-    if (vehicle) this.form.patchValue({ ...vehicle, vin: vehicle.vin ?? '' });
+    this.form.reset({
+      source: 'catalog', brandId: 0, vehicleModelID: null, customMake: '', customModel: '',
+      licensePlate: '', fuelTypeId: importDraft ? (importDraft.preview.fuelTypeId ?? 0) : (this.fuelTypes[0]?.id ?? 0),
+      vin: '', year: null,
+      initialKm: importDraft?.preview.minOdometerKm ?? 0,
+      currentKm: importDraft?.preview.maxOdometerKm ?? 0
+    });
+    if (vehicle) {
+      const selectedModel = this.models.find(model =>
+        model.modelName === vehicle.model
+        && this.brands.find(brand => brand.id === model.vehicleBrandId)?.brandName === vehicle.make);
+      this.form.patchValue({
+        source: selectedModel ? 'catalog' : 'custom',
+        brandId: selectedModel?.vehicleBrandId ?? 0,
+        vehicleModelID: selectedModel?.id ?? null,
+        customMake: selectedModel ? '' : vehicle.make,
+        customModel: selectedModel ? '' : vehicle.model,
+        fuelTypeId: vehicle.fuelTypeId, licensePlate: vehicle.licensePlate, vin: vehicle.vin ?? '',
+        year: vehicle.year, initialKm: vehicle.initialKm, currentKm: vehicle.currentKm
+      });
+    }
     this.dialog.nativeElement.showModal();
   }
 
-  close() { if (!this.saving) this.dialog.nativeElement.close(); }
+  close() { if (!this.saving) this.dismissDialog(); }
   cancel(event: Event) { event.preventDefault(); this.close(); }
+
+  private dismissDialog() {
+    this.dialog.nativeElement.close();
+    if (!this.importDraft) return;
+    this.importDraft = null;
+    this.mode = 'create';
+    this.modalErrors = [];
+    this.form.reset();
+  }
 
   save() {
     if (this.saving) return;
     this.modalErrors = [];
     if (this.form.invalid || !this.fuelTypes.length) { this.form.markAllAsTouched(); return; }
     const value = this.form.getRawValue();
-    const request: VehicleRequest = { ...value, make: value.make.trim(), model: value.model.trim(),
-      licensePlate: value.licensePlate.trim().toUpperCase(), vin: value.vin ? value.vin.toUpperCase() : null };
+    const catalog = value.source === 'catalog';
+    if ((catalog && !value.vehicleModelID) ||
+      (!catalog && (!value.customMake.trim() || !value.customModel.trim()))) {
+      this.modalErrors = [catalog ? 'Válassz márkát és modellt a katalógusból.' : 'Add meg az egyedi márkát és modellt.'];
+      return;
+    }
+    const request: VehicleRequest = { vehicleModelID: catalog ? value.vehicleModelID : null,
+      customMake: catalog ? null : value.customMake.trim(), customModel: catalog ? null : value.customModel.trim(),
+      fuelTypeId: value.fuelTypeId,
+      licensePlate: value.licensePlate.trim().toUpperCase(),
+      vin: value.vin ? value.vin.toUpperCase() : null,
+      year: value.year, initialKm: value.initialKm, currentKm: value.currentKm };
+    if (this.mode === 'import') {
+      this.saveImport(request);
+      return;
+    }
     this.saving = true;
     const action = this.mode === 'edit' && this.target ? this.api.update(this.target.id, request) : this.api.create(request);
     action.pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.saving = false)).subscribe({
@@ -126,6 +243,28 @@ export class GaragePageComponent implements OnInit {
       },
       error: (error: HttpErrorResponse) => this.modalErrors = this.errors(error)
     });
+  }
+
+  private saveImport(request: VehicleRequest) {
+    if (!this.importDraft) return;
+    this.saving = true;
+    this.importApi.drivvoWithVehicle(this.importDraft.file, request)
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.saving = false))
+      .subscribe({
+        next: ({ importResult }) => {
+          const { refuelings, expenses, services, skipped } = importResult;
+          this.message = `Az importálás kész. ${refuelings} tankolás, ${expenses} kiadás és ${services} szerviz került be.`;
+          if (skipped) this.message += ` ${skipped} bejegyzés kimaradt.`;
+          this.dismissDialog();
+          this.refreshVehicles();
+        },
+        error: (error: HttpErrorResponse) => this.modalErrors = this.errors(error)
+      });
+  }
+
+  modelsForBrand() {
+    const brandId = this.form.controls.brandId.value;
+    return this.models.filter(model => model.vehicleBrandId === brandId);
   }
 
   remove() {
@@ -146,6 +285,9 @@ export class GaragePageComponent implements OnInit {
 
   private errors(error: HttpErrorResponse): string[] {
     if (error.status === 409 && this.mode === 'delete') return ['A járműhöz kapcsolódó bejegyzések vagy időközbeni változások miatt nem törölhető. Előbb távolítsd el a tankolásait és egyéb kapcsolódó adatait.'];
+    if (this.mode === 'import' && error.error?.title === 'The file contains invalid data.') {
+      return ['A CSV érvénytelen adatot tartalmaz. Javítsd a fájlt, majd indítsd újra az importálást.'];
+    }
     const details = error.error?.errors;
     if (details && typeof details === 'object') {
       const messages = Object.values(details).flat().filter((v): v is string => typeof v === 'string');

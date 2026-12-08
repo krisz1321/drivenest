@@ -1,5 +1,6 @@
 using Drivenest.Api.Data;
 using Drivenest.Api.Data.Entities;
+using Drivenest.Api.Dtos.Audit;
 using Drivenest.Api.Dtos.Expenses;
 using Drivenest.Api.Extensions;
 using Microsoft.AspNetCore.Authorization;
@@ -38,6 +39,12 @@ public class ExpensesController : ControllerBase
         return _db.ExpenseCategories.Where(c => c.UserId == null || c.UserId == userId);
     }
 
+    // Kategórianevek a változásnaplóhoz
+    private Task<Dictionary<int, string>> CategoryNames(CancellationToken cancellationToken)
+    {
+        return VisibleCategories().AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.Name, cancellationToken);
+    }
+
     [HttpGet]
     [ProducesResponseType(typeof(List<ExpenseDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<List<ExpenseDto>>> GetAll(int vehicleId, CancellationToken cancellationToken)
@@ -48,7 +55,7 @@ public class ExpensesController : ControllerBase
             .Where(e => e.VehicleId == vehicleId)
             .OrderByDescending(e => e.Date).ThenByDescending(e => e.OdometerKm).ThenByDescending(e => e.Id)
             .Select(e => new ExpenseDto(e.Id, e.VehicleId, e.CategoryId, e.Category.Name, e.Date,
-                e.OdometerKm, e.Amount, e.Location, e.Description, DateTime.SpecifyKind(e.CreatedAt, DateTimeKind.Utc)))
+                e.OdometerKm, e.Amount, e.Location, e.Description, DateTime.SpecifyKind(e.CreatedAt, DateTimeKind.Utc), e.ImportSource))
             .ToListAsync(cancellationToken);
     }
 
@@ -81,7 +88,7 @@ public class ExpensesController : ControllerBase
 
         var error = await Save(cancellationToken);
         if (error is not null) return error;
-        await _db.UpdateCurrentKm(vehicleId, null, cancellationToken);
+        await _db.UpdateCurrentKm(vehicleId, cancellationToken);
 
         // A válaszban a kategória neve is kell.
         await _db.Entry(entry).Reference(e => e.Category).LoadAsync(cancellationToken);
@@ -96,17 +103,27 @@ public class ExpensesController : ControllerBase
     {
         if (!await OwnsVehicle(vehicleId, cancellationToken)) return NotFound();
 
-        var entry = await _db.Expenses.SingleOrDefaultAsync(e => e.Id == id && e.VehicleId == vehicleId, cancellationToken);
+        var entry = await _db.Expenses.Include(e => e.Vehicle).SingleOrDefaultAsync(e => e.Id == id && e.VehicleId == vehicleId, cancellationToken);
         if (entry is null) return NotFound();
 
         await ValidateCategory(request, cancellationToken);
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
-        var oldKm = entry.OdometerKm;
+        var categories = await CategoryNames(cancellationToken);
+
+        var before = entry.AuditFields(categories);
         Apply(request, entry);
+        var changes = before.AuditChanges(entry.AuditFields(categories));
+        // Csak a tényleges változás számít módosításnak.
+        if (changes.Count > 0)
+        {
+            var now = _clock.GetUtcNow().UtcDateTime;
+            entry.UpdatedAt = now;
+            _db.AuditLogs.Add(entry.ToAuditLog(categories, AuditActions.Updated, User.GetUserId(), now, changes));
+        }
         var error = await Save(cancellationToken);
         if (error is not null) return error;
-        await _db.UpdateCurrentKm(vehicleId, oldKm, cancellationToken);
+        await _db.UpdateCurrentKm(vehicleId, cancellationToken);
 
         await _db.Entry(entry).Reference(e => e.Category).LoadAsync(cancellationToken);
         return Ok(ToDto(entry));
@@ -119,13 +136,15 @@ public class ExpensesController : ControllerBase
     {
         if (!await OwnsVehicle(vehicleId, cancellationToken)) return NotFound();
 
-        var entry = await _db.Expenses.SingleOrDefaultAsync(e => e.Id == id && e.VehicleId == vehicleId, cancellationToken);
+        var entry = await _db.Expenses.Include(e => e.Vehicle).SingleOrDefaultAsync(e => e.Id == id && e.VehicleId == vehicleId, cancellationToken);
         if (entry is null) return NotFound();
 
+        var categories = await CategoryNames(cancellationToken);
+        _db.AuditLogs.Add(entry.ToAuditLog(categories, AuditActions.Deleted, User.GetUserId(), _clock.GetUtcNow().UtcDateTime, entry.AuditFields(categories).AuditChanges([])));
         _db.Expenses.Remove(entry);
         var error = await Save(cancellationToken);
         if (error is not null) return error;
-        await _db.UpdateCurrentKm(vehicleId, entry.OdometerKm, cancellationToken);
+        await _db.UpdateCurrentKm(vehicleId, cancellationToken);
         return NoContent();
     }
 
@@ -171,5 +190,5 @@ public class ExpensesController : ControllerBase
     }
 
     private static ExpenseDto ToDto(Expense e) => new(e.Id, e.VehicleId, e.CategoryId, e.Category.Name, e.Date,
-        e.OdometerKm, e.Amount, e.Location, e.Description, DateTime.SpecifyKind(e.CreatedAt, DateTimeKind.Utc));
+        e.OdometerKm, e.Amount, e.Location, e.Description, DateTime.SpecifyKind(e.CreatedAt, DateTimeKind.Utc), e.ImportSource);
 }

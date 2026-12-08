@@ -1,5 +1,6 @@
 using Drivenest.Api.Data;
 using Drivenest.Api.Data.Entities;
+using Drivenest.Api.Dtos.Audit;
 using Drivenest.Api.Dtos.ServiceRecords;
 using Drivenest.Api.Extensions;
 using Microsoft.AspNetCore.Authorization;
@@ -39,6 +40,12 @@ public class ServiceRecordsController : ControllerBase
         return _db.ServiceCategories.Where(c => c.UserId == null || c.UserId == userId);
     }
 
+    // Típusnevek a változásnaplóhoz
+    private Task<Dictionary<int, string>> CategoryNames(CancellationToken cancellationToken)
+    {
+        return VisibleCategories().AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.Name, cancellationToken);
+    }
+
     // A szervizek a tételeikkel és a tételek típusával együtt
     private IQueryable<ServiceRecord> WithItems()
     {
@@ -58,6 +65,28 @@ public class ServiceRecordsController : ControllerBase
         return records.Select(ToDto).ToList();
     }
 
+    // A szervizkönyv PDF adatai: a jármű és a szervizei időrendben, a rögzítés idejével.
+    [HttpGet("book")]
+    [ProducesResponseType(typeof(ServiceBookDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ServiceBookDto>> GetBook(int vehicleId, CancellationToken cancellationToken)
+    {
+        var userId = User.GetUserId();
+        var vehicle = await _db.Vehicles.AsNoTracking().Include(v => v.FuelType)
+            .SingleOrDefaultAsync(v => v.Id == vehicleId && v.UserId == userId, cancellationToken);
+        if (vehicle is null) return NotFound();
+
+        var records = await WithItems().AsNoTracking()
+            .Where(s => s.VehicleId == vehicleId)
+            .OrderBy(s => s.Date).ThenBy(s => s.OdometerKm).ThenBy(s => s.Id)
+            .ToListAsync(cancellationToken);
+        var deletedCount = await _db.AuditLogs.CountAsync(a => a.VehicleId == vehicleId
+            && a.EntityType == AuditEntryTypes.Service && a.Action == AuditActions.Deleted, cancellationToken);
+
+        var vehicleDto = new ServiceBookVehicleDto(vehicle.LicensePlate, vehicle.Vin, vehicle.Make, vehicle.Model,
+            vehicle.Year, vehicle.FuelType.Name, vehicle.CurrentKm);
+        return new ServiceBookDto(vehicleDto, _clock.GetUtcNow().UtcDateTime, deletedCount, records.Select(ToBookEntry).ToList());
+    }
+
     [HttpGet("{id:int}")]
     [ProducesResponseType(typeof(ServiceRecordDto), StatusCodes.Status200OK)]
     public async Task<ActionResult<ServiceRecordDto>> GetById(int vehicleId, int id, CancellationToken cancellationToken)
@@ -73,7 +102,7 @@ public class ServiceRecordsController : ControllerBase
     [ProducesResponseType(typeof(ServiceRecordDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<ServiceRecordDto>> Create(int vehicleId, ServiceRecordRequest request, CancellationToken cancellationToken)
+    public async Task<ActionResult<ServiceRecordDto>> Create(int vehicleId, ServiceRecordCreateRequest request, CancellationToken cancellationToken)
     {
         if (!await OwnsVehicle(vehicleId, cancellationToken)) return NotFound();
 
@@ -82,11 +111,44 @@ public class ServiceRecordsController : ControllerBase
 
         var record = new ServiceRecord { VehicleId = vehicleId, CreatedAt = _clock.GetUtcNow().UtcDateTime };
         Apply(request, record);
+
+        if (request.ReminderId is { } reminderId)
+        {
+            var reminder = await _db.Reminders.SingleOrDefaultAsync(r => r.Id == reminderId && r.VehicleId == vehicleId,
+                cancellationToken);
+            if (reminder is null) return NotFound();
+            if (reminder.IsCompleted || !reminder.RowVersion.SequenceEqual(request.ReminderVersion!))
+                return Problem(statusCode: 409, title: "The reminder changed or was completed. Reload and try again.");
+
+            if (!reminder.TryComplete(record.Date, record.OdometerKm))
+            {
+                ModelState.AddModelError(nameof(request.ReminderId), "The next due date or odometer reading is out of range.");
+                return ValidationProblem(ModelState);
+            }
+
+            record.ReminderId = reminder.Id;
+            record.ReminderTitle = reminder.Title;
+            // Azonos szervizadatokból számolva is új verzió kell a következő teljesítéshez.
+            _db.Entry(reminder).Property(r => r.IsCompleted).IsModified = true;
+        }
+
         _db.ServiceRecords.Add(record);
 
-        var error = await Save(cancellationToken);
-        if (error is not null) return error;
-        await _db.UpdateCurrentKm(vehicleId, null, cancellationToken);
+        await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+            await _db.UpdateCurrentKm(vehicleId, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Problem(statusCode: 409, title: "The reminder or vehicle changed or was deleted. Reload and try again.");
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 547 })
+        {
+            return Problem(statusCode: 409, title: "The linked vehicle, reminder or service type changed or was deleted. Reload and try again.");
+        }
 
         // Újra betöltjük, hogy a válaszban a típusok neve is benne legyen.
         var saved = await WithItems().AsNoTracking().SingleAsync(s => s.Id == record.Id, cancellationToken);
@@ -101,18 +163,28 @@ public class ServiceRecordsController : ControllerBase
     {
         if (!await OwnsVehicle(vehicleId, cancellationToken)) return NotFound();
 
-        var record = await _db.ServiceRecords.Include(s => s.Items)
+        var record = await _db.ServiceRecords.Include(s => s.Vehicle).Include(s => s.Items)
             .SingleOrDefaultAsync(s => s.Id == id && s.VehicleId == vehicleId, cancellationToken);
         if (record is null) return NotFound();
 
         await ValidateCategories(request, cancellationToken);
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
-        var oldKm = record.OdometerKm;
+        var categories = await CategoryNames(cancellationToken);
+
+        var before = record.AuditFields(categories);
         Apply(request, record);
+        var changes = before.AuditChanges(record.AuditFields(categories));
+        // Csak a tényleges változás számít módosításnak.
+        if (changes.Count > 0)
+        {
+            var now = _clock.GetUtcNow().UtcDateTime;
+            record.UpdatedAt = now;
+            _db.AuditLogs.Add(record.ToAuditLog(categories, AuditActions.Updated, User.GetUserId(), now, changes));
+        }
         var error = await Save(cancellationToken);
         if (error is not null) return error;
-        await _db.UpdateCurrentKm(vehicleId, oldKm, cancellationToken);
+        await _db.UpdateCurrentKm(vehicleId, cancellationToken);
 
         var saved = await WithItems().AsNoTracking().SingleAsync(s => s.Id == record.Id, cancellationToken);
         return Ok(ToDto(saved));
@@ -125,14 +197,18 @@ public class ServiceRecordsController : ControllerBase
     {
         if (!await OwnsVehicle(vehicleId, cancellationToken)) return NotFound();
 
-        var record = await _db.ServiceRecords.SingleOrDefaultAsync(s => s.Id == id && s.VehicleId == vehicleId, cancellationToken);
+        var record = await _db.ServiceRecords.Include(s => s.Vehicle).Include(s => s.Items)
+            .SingleOrDefaultAsync(s => s.Id == id && s.VehicleId == vehicleId, cancellationToken);
         if (record is null) return NotFound();
+
+        var categories = await CategoryNames(cancellationToken);
+        _db.AuditLogs.Add(record.ToAuditLog(categories, AuditActions.Deleted, User.GetUserId(), _clock.GetUtcNow().UtcDateTime, record.AuditFields(categories).AuditChanges([])));
 
         // A tételeket az adatbázis törli (cascade).
         _db.ServiceRecords.Remove(record);
         var error = await Save(cancellationToken);
         if (error is not null) return error;
-        await _db.UpdateCurrentKm(vehicleId, record.OdometerKm, cancellationToken);
+        await _db.UpdateCurrentKm(vehicleId, cancellationToken);
         return NoContent();
     }
 
@@ -189,7 +265,20 @@ public class ServiceRecordsController : ControllerBase
         }
     }
 
+    private static List<ServiceRecordItemDto> ToItemDtos(ServiceRecord s)
+    {
+        return s.Items.OrderBy(i => i.Id).Select(i => new ServiceRecordItemDto(i.CategoryId, i.Category.Name, i.Amount)).ToList();
+    }
+
     private static ServiceRecordDto ToDto(ServiceRecord s) => new(s.Id, s.VehicleId, s.Date, s.OdometerKm,
-        s.Items.Sum(i => i.Amount), s.Provider, s.Description, DateTime.SpecifyKind(s.CreatedAt, DateTimeKind.Utc),
-        s.Items.OrderBy(i => i.Id).Select(i => new ServiceRecordItemDto(i.CategoryId, i.Category.Name, i.Amount)).ToList());
+        s.Items.Sum(i => i.Amount), s.Provider, s.Description, DateTime.SpecifyKind(s.CreatedAt, DateTimeKind.Utc), ToItemDtos(s), s.ImportSource,
+        s.ReminderId, s.ReminderTitle);
+
+    private static ServiceBookEntryDto ToBookEntry(ServiceRecord s)
+    {
+        var daysLate = AuditLogExtensions.DaysLate(s.Date, s.CreatedAt);
+        DateTime? updatedAt = s.UpdatedAt is { } value ? DateTime.SpecifyKind(value, DateTimeKind.Utc) : null;
+        return new ServiceBookEntryDto(s.Date, s.OdometerKm, s.Items.Sum(i => i.Amount), s.Provider, s.Description,
+            DateTime.SpecifyKind(s.CreatedAt, DateTimeKind.Utc), updatedAt, daysLate, daysLate > AuditLogExtensions.LateDays, s.ImportSource, ToItemDtos(s));
+    }
 }

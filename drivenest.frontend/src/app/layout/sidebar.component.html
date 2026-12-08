@@ -3,6 +3,7 @@
     <p class="nav-label">SAJÁT GARÁZS</p>
     <nav aria-label="Fő navigáció">
       <a class="nav-item" [class.active]="active === 'dashboard'" routerLink="/dashboard" fragment="overview" [attr.aria-current]="active === 'dashboard' ? 'page' : null" aria-label="Vezérlőpult"><span aria-hidden="true">▦</span><span class="nav-text">Vezérlőpult</span></a>
+      <a class="nav-item" [class.active]="active === 'history'" routerLink="/history" [attr.aria-current]="active === 'history' ? 'page' : null" aria-label="Előzmények"><span aria-hidden="true">◫</span><span class="nav-text">Előzmények</span></a>
       <a class="nav-item" [class.active]="active === 'garage'" routerLink="/garage" [attr.aria-current]="active === 'garage' ? 'page' : null" aria-label="Járműveim"><span aria-hidden="true">▱</span><span class="nav-text">Járműveim</span></a>
       <a class="nav-item" [class.active]="active === 'refuelings'" routerLink="/refuelings" [attr.aria-current]="active === 'refuelings' ? 'page' : null" aria-label="Tankolások"><span aria-hidden="true">◉</span><span class="nav-text">Tankolások</span></a>
       <a class="nav-item" [class.active]="active === 'expenses'" routerLink="/expenses" [attr.aria-current]="active === 'expenses' ? 'page' : null" aria-label="Kiadások"><span aria-hidden="true">¤</span><span class="nav-text">Kiadások</span></a>
@@ -10,6 +11,8 @@
       <a class="nav-item" [class.active]="active === 'reminders'" routerLink="/reminders" [attr.aria-current]="active === 'reminders' ? 'page' : null" aria-label="Emlékeztetők"><span aria-hidden="true">◷</span><span class="nav-text">Emlékeztetők</span></a>
       <a class="nav-item" routerLink="/dashboard" fragment="events" aria-label="Események"><span aria-hidden="true">≡</span><span class="nav-text">Események</span></a>
       <a class="nav-item" routerLink="/dashboard" fragment="costs" aria-label="Költségáttekintés"><span aria-hidden="true">▥</span><span class="nav-text">Költségáttekintés</span></a>
+      <a class="nav-item" [class.active]="active === 'statistics'" routerLink="/statistics" [attr.aria-current]="active === 'statistics' ? 'page' : null" aria-label="Statisztikák"><span aria-hidden="true">◔</span><span class="nav-text">Statisztikák</span></a>
+      <a class="nav-item" [class.active]="active === 'audit'" routerLink="/audit" [attr.aria-current]="active === 'audit' ? 'page' : null" aria-label="Változásnapló"><span aria-hidden="true">↺</span><span class="nav-text">Változásnapló</span></a>
       <a class="nav-item" [class.active]="active === 'settings'" routerLink="/settings" [attr.aria-current]="active === 'settings' ? 'page' : null" aria-label="Beállítások"><span aria-hidden="true">⚙</span><span class="nav-text">Beállítások</span></a>
     </nav>
     <div class="profile"><span class="avatar" aria-hidden="true">{{ displayName.slice(0, 1).toUpperCase() }}</span><div><strong>{{ displayName }}</strong><small>Saját garázs</small></div></div>

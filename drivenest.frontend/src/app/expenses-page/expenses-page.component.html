@@ -1,4 +1,6 @@
 <app-shell active="expenses" section="Kiadások">
+  <app-vehicle-select topbar [vehicles]="vehicles" [value]="vehicleFilter" [showAll]="true" (picked)="vehicleFilter = $event" />
+
   <header class="page-heading">
     <div>
       <h1>Kiadások</h1>
@@ -50,15 +52,6 @@
       <!-- Szűrők -->
       <div class="filters">
         <div class="form-field">
-          <label for="filter-car">Jármű</label>
-          <select id="filter-car" class="form-input" [(ngModel)]="vehicleFilter">
-            <option [ngValue]="0">Összes jármű</option>
-            @for (car of vehicles; track car.id) {
-              <option [ngValue]="car.id">{{ car.make }} {{ car.model }} · {{ car.licensePlate }}</option>
-            }
-          </select>
-        </div>
-        <div class="form-field">
           <label for="filter-category">Kategória</label>
           <select id="filter-category" class="form-input" [(ngModel)]="categoryFilter">
             <option [ngValue]="0">Összes kategória</option>
@@ -90,7 +83,7 @@
             <tbody>
               @for (entry of filtered; track entry.id) {
                 <tr>
-                  <td class="nowrap">{{ entry.date | date:'yyyy. MM. dd.' }}</td>
+                  <td class="nowrap">{{ entry.date | date:'yyyy. MM. dd.' }} @if (entry.importSource) { <span class="badge badge-warning" title="Drivvóból importálva, az eredeti időpont nem ellenőrizhető">Drivvo</span> }</td>
                   <td><a [routerLink]="['/garage', entry.vehicleId]">{{ vehicleName(entry.vehicleId) }}</a></td>
                   <td><span class="badge">{{ entry.categoryName }}</span></td>
                   <td class="nowrap">{{ number(entry.odometerKm, 0) }}</td>
@@ -114,7 +107,9 @@
         <div class="empty-state">
           <h2>Nincs találat</h2>
           <p>A kiválasztott szűrőknek egy kiadás sem felel meg.</p>
-          <button type="button" class="button button-secondary button-compact" (click)="clearFilters()">Szűrők törlése</button>
+          @if (hasFilter) {
+            <button type="button" class="button button-secondary button-compact" (click)="clearFilters()">Szűrők törlése</button>
+          }
         </div>
       } @else {
         <div class="empty-state">

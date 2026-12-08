@@ -128,6 +128,106 @@ namespace Drivenest.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Drivenest.Api.Data.Entities.AuditLog", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<decimal?>("Amount")
+                        .HasColumnType("decimal(14,2)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2(3)")
+                        .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.Property<DateOnly?>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("EntityCreatedAt")
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int>("EntityId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("ImportSource")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("LicensePlate")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<decimal?>("Liters")
+                        .HasColumnType("decimal(9,3)");
+
+                    b.Property<string>("Summary")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("VehicleId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("VehicleName")
+                        .IsRequired()
+                        .HasMaxLength(101)
+                        .HasColumnType("nvarchar(101)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "CreatedAt")
+                        .IsDescending(false, true);
+
+                    b.ToTable("AuditLogs", (string)null);
+                });
+
+            modelBuilder.Entity("Drivenest.Api.Data.Entities.AuditLogChange", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AuditLogId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Field")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("NewValue")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("OldValue")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuditLogId");
+
+                    b.ToTable("AuditLogChanges", (string)null);
+                });
+
             modelBuilder.Entity("Drivenest.Api.Data.Entities.Expense", b =>
                 {
                     b.Property<int>("Id")
@@ -154,12 +254,24 @@ namespace Drivenest.Api.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<string>("ImportRecordKey")
+                        .IsUnicode(false)
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("ImportSource")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<string>("Location")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
                     b.Property<int>("OdometerKm")
                         .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2(3)");
 
                     b.Property<int>("VehicleId")
                         .HasColumnType("int");
@@ -170,6 +282,10 @@ namespace Drivenest.Api.Migrations
 
                     b.HasIndex("VehicleId", "Date")
                         .IsDescending(false, true);
+
+                    b.HasIndex("VehicleId", "ImportRecordKey")
+                        .IsUnique()
+                        .HasFilter("[ImportRecordKey] IS NOT NULL");
 
                     b.ToTable("Expenses", null, t =>
                         {
@@ -354,6 +470,10 @@ namespace Drivenest.Api.Migrations
                     b.Property<DateOnly>("Date")
                         .HasColumnType("date");
 
+                    b.Property<string>("ImportSource")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<bool>("IsFullTank")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
@@ -365,8 +485,14 @@ namespace Drivenest.Api.Migrations
                     b.Property<int>("OdometerKm")
                         .HasColumnType("int");
 
+                    b.Property<TimeOnly?>("Time")
+                        .HasColumnType("time(0)");
+
                     b.Property<decimal>("TotalAmount")
                         .HasColumnType("decimal(12,2)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2(3)");
 
                     b.Property<int>("VehicleId")
                         .HasColumnType("int");
@@ -405,6 +531,17 @@ namespace Drivenest.Api.Migrations
 
                     b.Property<short?>("IntervalMonths")
                         .HasColumnType("smallint");
+
+                    b.Property<bool>("IsCompleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -1069,6 +1206,15 @@ namespace Drivenest.Api.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
 
+                    b.Property<string>("ImportRecordKey")
+                        .IsUnicode(false)
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("ImportSource")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<int>("OdometerKm")
                         .HasColumnType("int");
 
@@ -1076,13 +1222,29 @@ namespace Drivenest.Api.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
+                    b.Property<int?>("ReminderId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReminderTitle")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2(3)");
+
                     b.Property<int>("VehicleId")
                         .HasColumnType("int");
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ReminderId");
+
                     b.HasIndex("VehicleId", "Date", "OdometerKm")
                         .IsDescending(false, true, true);
+
+                    b.HasIndex("VehicleId", "ImportRecordKey")
+                        .IsUnique()
+                        .HasFilter("[ImportRecordKey] IS NOT NULL");
 
                     b.ToTable("ServiceRecords", null, t =>
                         {
@@ -1128,8 +1290,21 @@ namespace Drivenest.Api.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2(3)")
+                        .HasDefaultValueSql("SYSUTCDATETIME()");
+
                     b.Property<int>("CurrentKm")
                         .HasColumnType("int");
+
+                    b.Property<string>("CustomMake")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("CustomModel")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<int>("FuelTypeId")
                         .HasColumnType("int");
@@ -1142,17 +1317,16 @@ namespace Drivenest.Api.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
-                    b.Property<string>("Make")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
+                    b.Property<int>("ManualCurrentKm")
+                        .HasColumnType("int");
 
-                    b.Property<string>("Model")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2(3)");
 
                     b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("VehicleModelID")
                         .HasColumnType("int");
 
                     b.Property<string>("Vin")
@@ -1165,6 +1339,8 @@ namespace Drivenest.Api.Migrations
 
                     b.HasIndex("FuelTypeId");
 
+                    b.HasIndex("VehicleModelID");
+
                     b.HasIndex("UserId", "LicensePlate")
                         .IsUnique();
 
@@ -1174,10 +1350,57 @@ namespace Drivenest.Api.Migrations
 
                             t.HasCheckConstraint("CK_Vehicles_InitialKm", "[InitialKm] >= 0");
 
+                            t.HasCheckConstraint("CK_Vehicles_ManualCurrentKm", "[ManualCurrentKm] >= [InitialKm] AND [CurrentKm] >= [ManualCurrentKm]");
+
                             t.HasCheckConstraint("CK_Vehicles_Vin", "[Vin] IS NULL OR LEN([Vin]) = 17");
 
                             t.HasCheckConstraint("CK_Vehicles_Year", "[Year] IS NULL OR [Year] BETWEEN 1886 AND 2100");
                         });
+                });
+
+            modelBuilder.Entity("Drivenest.Api.Data.Entities.VehicleBrand", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("BrandName")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BrandName")
+                        .IsUnique();
+
+                    b.ToTable("VehicleBrands", (string)null);
+                });
+
+            modelBuilder.Entity("Drivenest.Api.Data.Entities.VehicleModel", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ModelName")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int>("VehicleBrandId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VehicleBrandId", "ModelName")
+                        .IsUnique();
+
+                    b.ToTable("VehicleModels", (string)null);
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole<int>", b =>
@@ -1329,6 +1552,26 @@ namespace Drivenest.Api.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("Drivenest.Api.Data.Entities.AuditLog", b =>
+                {
+                    b.HasOne("Drivenest.Api.Data.Entities.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Drivenest.Api.Data.Entities.AuditLogChange", b =>
+                {
+                    b.HasOne("Drivenest.Api.Data.Entities.AuditLog", null)
+                        .WithMany("Changes")
+                        .HasForeignKey("AuditLogId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Drivenest.Api.Data.Entities.Expense", b =>
                 {
                     b.HasOne("Drivenest.Api.Data.Entities.ExpenseCategory", "Category")
@@ -1392,11 +1635,18 @@ namespace Drivenest.Api.Migrations
 
             modelBuilder.Entity("Drivenest.Api.Data.Entities.ServiceRecord", b =>
                 {
+                    b.HasOne("Drivenest.Api.Data.Entities.Reminder", "Reminder")
+                        .WithMany()
+                        .HasForeignKey("ReminderId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Drivenest.Api.Data.Entities.Vehicle", "Vehicle")
                         .WithMany()
                         .HasForeignKey("VehicleId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Reminder");
 
                     b.Navigation("Vehicle");
                 });
@@ -1434,9 +1684,27 @@ namespace Drivenest.Api.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Drivenest.Api.Data.Entities.VehicleModel", "VehicleModel")
+                        .WithMany("Vehicles")
+                        .HasForeignKey("VehicleModelID")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("FuelType");
 
                     b.Navigation("User");
+
+                    b.Navigation("VehicleModel");
+                });
+
+            modelBuilder.Entity("Drivenest.Api.Data.Entities.VehicleModel", b =>
+                {
+                    b.HasOne("Drivenest.Api.Data.Entities.VehicleBrand", "VehicleBrand")
+                        .WithMany("Models")
+                        .HasForeignKey("VehicleBrandId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("VehicleBrand");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<int>", b =>
@@ -1490,9 +1758,24 @@ namespace Drivenest.Api.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Drivenest.Api.Data.Entities.AuditLog", b =>
+                {
+                    b.Navigation("Changes");
+                });
+
             modelBuilder.Entity("Drivenest.Api.Data.Entities.ServiceRecord", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("Drivenest.Api.Data.Entities.VehicleBrand", b =>
+                {
+                    b.Navigation("Models");
+                });
+
+            modelBuilder.Entity("Drivenest.Api.Data.Entities.VehicleModel", b =>
+                {
+                    b.Navigation("Vehicles");
                 });
 #pragma warning restore 612, 618
         }

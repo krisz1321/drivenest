@@ -22,6 +22,12 @@ namespace Drivenest.Api.Data.Entities
 
         public DateTime CreatedAt { get; set; }
 
+        public DateTime? UpdatedAt { get; set; }
+
+        // "drivvo", ha importból jött. Ilyenkor a CreatedAt az importálás ideje.
+        public string? ImportSource { get; set; }
+        public string? ImportRecordKey { get; set; }
+
         public Vehicle Vehicle { get; set; } = null!;
 
         public ExpenseCategory Category { get; set; } = null!;

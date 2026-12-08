@@ -3,8 +3,8 @@
     <a class="back-to-garage" routerLink="/garage"><span aria-hidden="true">←</span> Vissza a garázshoz</a>
   @if (selectedVehicle; as car) {
     <section class="panel vehicle-detail-page"><div class="panel-heading"><div><h2 id="car-details-title">{{ name(car) }}</h2><p class="form-help">{{ car.licensePlate }} · {{ details(car) }}</p></div></div>
-    <div class="car-summary"><span>Kilométeróra <strong>{{ mileage(car) }}</strong></span><span>Átlagfogyasztás <strong>N/A</strong></span></div>
-    <div class="action-row vehicle-management"><button type="button" class="button button-secondary button-compact" (click)="open('edit', car)" [disabled]="!fuelTypes.length">Szerkesztés</button><button type="button" class="text-button danger-text" (click)="open('delete', car)">Jármű törlése</button></div>
+    <div class="car-summary"><span>Kilométeróra <strong>{{ mileage(car) }}</strong></span><span>Átlagfogyasztás <strong>{{ averageConsumption(car) }}</strong></span></div>
+    <div class="action-row vehicle-management"><button type="button" class="button button-secondary button-compact" (click)="open('edit', car)" [disabled]="!fuelTypes.length">Szerkesztés</button><button type="button" class="button button-secondary button-compact" (click)="services.downloadBook()" [disabled]="services.pdfLoading" [attr.aria-label]="'Szervizkönyv PDF letöltése: ' + car.licensePlate">{{ services.pdfLoading ? 'PDF készítése…' : 'Szervizkönyv PDF' }}</button><button type="button" class="button button-secondary button-compact" (click)="importer.open()">Importálás Drivvo-ból</button><button type="button" class="text-button danger-text" (click)="open('delete', car)">Jármű törlése</button></div>
     <!-- Gyors rögzítés: a gombok a lenti listák felugró ablakait nyitják meg -->
     <div class="car-quick-actions">
       <span class="eyebrow">Gyors rögzítés</span>
@@ -16,6 +16,7 @@
     </div>
     <app-vehicle-refuelings #refuelings [vehicle]="car" [currency]="currency" (changed)="refreshVehicles()" />
     <app-vehicle-services #services [vehicle]="car" [currency]="currency" (changed)="refreshVehicles()" />
+    <app-vehicle-import #importer [vehicle]="car" (imported)="refuelings.load(); services.load(); refreshVehicles()" />
     </section>
   } @else if (loading) {
     <div class="panel empty-state" role="status">Jármű betöltése…</div>
@@ -27,15 +28,20 @@
   } @else {
   <header class="garage-heading">
     <div><h1>Garázs</h1>@if (!loading && !loadError) { <p>{{ vehicles.length }} jármű</p> }</div>
-    <button type="button" class="new-vehicle" (click)="open('create')" [disabled]="loading || !fuelTypes.length"><span aria-hidden="true">+</span> Új jármű</button>
+    <div class="action-row">
+      <input #drivvoFile type="file" accept=".csv" hidden (change)="selectDrivvoFile(drivvoFile)">
+      <button type="button" class="button button-secondary button-compact" (click)="drivvoFile.click()" [disabled]="loading || !fuelTypes.length || previewingImport">{{ previewingImport ? 'CSV beolvasása…' : 'Importálás Drivvo-ból' }}</button>
+      <button type="button" class="new-vehicle" (click)="open('create')" [disabled]="loading || !fuelTypes.length || previewingImport"><span aria-hidden="true">+</span> Új jármű</button>
+    </div>
   </header>
   @if (message) { <p class="alert-success" role="status">{{ message }}</p> }
+  @if (importError) { <p class="alert-error" role="alert">{{ importError }}</p> }
   @if (loading) {
     <div class="panel empty-state" role="status">Járművek betöltése…</div>
   } @else if (loadError) {
     <div class="alert-error" role="alert"><p>{{ loadError }}</p><button type="button" class="button button-secondary button-compact" (click)="load()">Újrapróbálás</button></div>
   } @else if (!vehicles.length) {
-    <div class="panel empty-state"><h2>Még nincs jármű a garázsodban</h2><p>Az Új jármű gombbal hozzáadhatod az első járművedet.</p></div>
+    <div class="panel empty-state"><h2>Még nincs jármű a garázsodban</h2></div>
   } @else {
   <section class="vehicle-grid" aria-label="Járműveim">
     @for (vehicle of vehicles; track vehicle.id) {
@@ -45,7 +51,7 @@
           <span class="vehicle-name">{{ name(vehicle) }}</span>
           <span class="vehicle-details">{{ details(vehicle) }}</span>
           <span class="vehicle-stat"><span>Kilométeróra</span><strong>{{ mileage(vehicle) }}</strong></span>
-          <span class="vehicle-stat"><span>Átlagfogyasztás</span><strong>N/A</strong></span>
+          <span class="vehicle-stat"><span>Átlagfogyasztás</span><strong>{{ averageConsumption(vehicle) }}</strong></span>
           <span class="open-label">Megnyitás <span aria-hidden="true">↗</span></span>
         </span>
       </button>
@@ -62,10 +68,17 @@
     <p class="form-help">A törlés végleges. Kapcsolódó bejegyzésekkel rendelkező járművet a rendszer nem enged törölni.</p>
   } @else {
     <p class="form-help">A járművet automatikusan a bejelentkezett fiókhoz rendeljük. A * jelölt mezők kötelezők.</p>
+    @if (importDraft; as draft) { <p class="form-help">CSV fájl: <strong>{{ draft.file.name }}</strong></p> }
     <form id="vehicle-form" [formGroup]="form" (ngSubmit)="save()" [attr.aria-busy]="saving" novalidate>
       <fieldset [disabled]="saving"><div class="form-grid">
-        <div class="form-field"><label for="car-make">Márka *</label><input class="form-input" id="car-make" formControlName="make" maxlength="50" placeholder="Pl. Suzuki" [attr.aria-invalid]="invalid('make')" aria-describedby="make-error">@if (invalid('make')) { <p id="make-error" class="field-error">Adj meg egy márkát, legfeljebb 50 karakterrel.</p> }</div>
-        <div class="form-field"><label for="car-model">Modell *</label><input class="form-input" id="car-model" formControlName="model" maxlength="50" placeholder="Pl. Swift" [attr.aria-invalid]="invalid('model')" aria-describedby="model-error">@if (invalid('model')) { <p id="model-error" class="field-error">Adj meg egy modellt, legfeljebb 50 karakterrel.</p> }</div>
+        <div class="form-field"><span>Márka és modell *</span><label><input type="radio" formControlName="source" value="catalog"> Katalógusból</label><label><input type="radio" formControlName="source" value="custom"> Egyedi</label></div>
+        @if (form.controls.source.value === 'catalog') {
+          <div class="form-field"><label for="car-brand">Márka</label><select class="form-input" id="car-brand" formControlName="brandId"><option [ngValue]="0" disabled>Válassz márkát</option>@for (brand of brands; track brand.id) { <option [ngValue]="brand.id">{{ brand.brandName }}</option> }</select></div>
+          <div class="form-field"><label for="car-model">Modell</label><select class="form-input" id="car-model" formControlName="vehicleModelID" [disabled]="!form.controls.brandId.value"><option [ngValue]="null" disabled>Válassz modellt</option>@for (model of modelsForBrand(); track model.id) { <option [ngValue]="model.id">{{ model.modelName }}</option> }</select></div>
+        } @else {
+          <div class="form-field"><label for="car-make">Márka</label><input class="form-input" id="car-make" formControlName="customMake" maxlength="50" placeholder="Pl. Suzuki"></div>
+          <div class="form-field"><label for="car-model">Modell</label><input class="form-input" id="car-model" formControlName="customModel" maxlength="50" placeholder="Pl. Swift"></div>
+        }
         <div class="form-field"><label for="car-plate">Rendszám *</label><input class="form-input" id="car-plate" formControlName="licensePlate" maxlength="20" placeholder="ABC-123" [attr.aria-invalid]="invalid('licensePlate')" aria-describedby="plate-error">@if (invalid('licensePlate')) { <p id="plate-error" class="field-error">Adj meg egy rendszámot, legfeljebb 20 karakterrel.</p> }</div>
         <div class="form-field"><label for="car-fuel">Üzemanyagtípus *</label><select class="form-input" id="car-fuel" formControlName="fuelTypeId" [attr.aria-invalid]="invalid('fuelTypeId')" aria-describedby="fuel-error"><option [ngValue]="0" disabled>Válassz típust</option>@for (fuel of fuelTypes; track fuel.id) { <option [ngValue]="fuel.id">{{ fuel.name }}</option> }</select>@if (invalid('fuelTypeId')) { <p id="fuel-error" class="field-error">Válassz üzemanyagtípust.</p> }</div>
         <div class="form-field"><label for="car-year">Évjárat</label><input class="form-input" id="car-year" type="number" formControlName="year" min="1886" max="2100" step="1" placeholder="Pl. 2020" [attr.aria-invalid]="invalid('year')" aria-describedby="year-error">@if (invalid('year')) { <p id="year-error" class="field-error">Egész évszámot adj meg 1886 és 2100 között.</p> }</div>
@@ -76,5 +89,5 @@
     </form>
   }
   @if (modalErrors.length) { <div class="alert-error" role="alert">@for (error of modalErrors; track $index) { <p>{{ error }}</p> }</div> }
-  <div class="form-actions"><button type="button" class="button button-secondary button-compact" (click)="close()" [disabled]="saving">Mégse</button>@if (mode === 'delete') { <button type="button" class="button button-danger button-compact" (click)="remove()" [disabled]="saving">{{ saving ? 'Törlés…' : 'Jármű törlése' }}</button> } @else { <button type="submit" form="vehicle-form" class="button button-primary button-compact" [disabled]="saving || !fuelTypes.length">{{ saving ? 'Mentés…' : 'Jármű mentése' }}</button> }</div>
+  <div class="form-actions"><button type="button" class="button button-secondary button-compact" (click)="close()" [disabled]="saving">Mégse</button>@if (mode === 'delete') { <button type="button" class="button button-danger button-compact" (click)="remove()" [disabled]="saving">{{ saving ? 'Törlés…' : 'Jármű törlése' }}</button> } @else { <button type="submit" form="vehicle-form" class="button button-primary button-compact" [disabled]="saving || !fuelTypes.length">{{ saving ? 'Mentés…' : mode === 'import' ? 'Mentés és importálás' : 'Jármű mentése' }}</button> }</div>
 </dialog>

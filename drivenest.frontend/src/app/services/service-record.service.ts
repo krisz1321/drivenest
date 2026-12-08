@@ -20,6 +20,11 @@ export interface ServiceRecordRequest {
   items: ServiceRecordItemRequest[];
 }
 
+export interface ServiceRecordCreateRequest extends ServiceRecordRequest {
+  reminderId?: number;
+  reminderVersion?: string;
+}
+
 // total = a tételek összege (a backend számolja)
 export interface ServiceRecord {
   id: number;
@@ -30,6 +35,9 @@ export interface ServiceRecord {
   provider: string | null;
   description: string | null;
   createdAt: string;
+  importSource: string | null;
+  reminderId: number | null;
+  reminderTitle: string | null;
   items: ServiceRecordItem[];
 }
 
@@ -38,6 +46,39 @@ export interface ServiceCategory {
   id: number;
   name: string;
   isCustom: boolean;
+}
+
+// A szervizkönyv PDF adatai
+export interface ServiceBookVehicle {
+  licensePlate: string;
+  vin: string | null;
+  make: string;
+  model: string;
+  year: number | null;
+  fuelType: string;
+  currentKm: number;
+}
+
+// daysLate = hány nappal a szerviz dátuma után rögzítették
+export interface ServiceBookEntry {
+  date: string;
+  odometerKm: number;
+  total: number;
+  provider: string | null;
+  description: string | null;
+  createdAt: string;
+  updatedAt: string | null;
+  daysLate: number;
+  isLate: boolean;
+  importSource: string | null;
+  items: ServiceRecordItem[];
+}
+
+export interface ServiceBook {
+  vehicle: ServiceBookVehicle;
+  generatedAt: string;
+  deletedCount: number;
+  entries: ServiceBookEntry[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -53,7 +94,11 @@ export class ServiceRecordService {
     return this.http.get<ServiceRecord[]>(this.url(vehicleId));
   }
 
-  create(vehicleId: number, body: ServiceRecordRequest) {
+  book(vehicleId: number) {
+    return this.http.get<ServiceBook>(`${this.url(vehicleId)}/book`);
+  }
+
+  create(vehicleId: number, body: ServiceRecordCreateRequest) {
     return this.http.post<ServiceRecord>(this.url(vehicleId), body);
   }
 

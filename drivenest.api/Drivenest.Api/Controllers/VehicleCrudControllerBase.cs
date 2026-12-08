@@ -1,5 +1,6 @@
 using Drivenest.Api.Data;
 using Drivenest.Api.Data.Entities;
+using Drivenest.Api.Dtos.Audit;
 using Drivenest.Api.Dtos.Vehicles;
 using Drivenest.Api.Extensions;
 using Microsoft.AspNetCore.Authorization;
@@ -11,45 +12,69 @@ namespace Drivenest.Api.Controllers;
 
 [ApiController]
 [Authorize]
+[ProducesResponseType(StatusCodes.Status401Unauthorized)]
+[ProducesResponseType(StatusCodes.Status404NotFound)]
 public abstract class VehicleCrudControllerBase : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly TimeProvider _clock;
 
-    protected VehicleCrudControllerBase(AppDbContext db) => _db = db;
+    protected VehicleCrudControllerBase(AppDbContext db, TimeProvider clock)
+    {
+        _db = db;
+        _clock = clock;
+    }
+
+    protected AppDbContext Db => _db;
 
     private IQueryable<Vehicle> OwnedVehicles => _db.Vehicles.Where(v => v.UserId == User.GetUserId());
 
+    // Üzemanyagnevek a változásnaplóhoz
+    private Task<Dictionary<int, string>> FuelTypeNames(CancellationToken cancellationToken)
+    {
+        return _db.FuelTypes.AsNoTracking().ToDictionaryAsync(f => f.Id, f => f.Name, cancellationToken);
+    }
+
     [HttpGet]
+    [ProducesResponseType(typeof(List<VehicleDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<List<VehicleDto>>> GetAll(CancellationToken cancellationToken)
     {
         return await OwnedVehicles.AsNoTracking().OrderBy(v => v.Id)
             .Select(v => new VehicleDto(v.Id, v.FuelTypeId, v.LicensePlate, v.Vin,
-                v.Make, v.Model, v.Year, v.InitialKm, v.CurrentKm))
+                v.VehicleModel == null ? v.CustomMake : v.VehicleModel.VehicleBrand.BrandName,
+                v.VehicleModel == null ? v.CustomModel : v.VehicleModel.ModelName,
+                v.Year, v.InitialKm, v.CurrentKm))
             .ToListAsync(cancellationToken);
     }
 
     [HttpGet("{id:int}")]
+    [ProducesResponseType(typeof(VehicleDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<VehicleDto>> GetById(int id, CancellationToken cancellationToken)
     {
         var vehicle = await OwnedVehicles.AsNoTracking().SingleOrDefaultAsync(v => v.Id == id, cancellationToken);
-        return vehicle is null ? NotFound() : Ok(ToDto(vehicle));
+        return vehicle is null ? NotFound() : Ok(await ToDto(vehicle.Id, cancellationToken));
     }
 
     [HttpPost]
+    [ProducesResponseType(typeof(VehicleDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<ActionResult<VehicleDto>> Create(VehicleRequest request, CancellationToken cancellationToken)
     {
         await ValidateReferences(request, null, cancellationToken);
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
-        var vehicle = new Vehicle { UserId = User.GetUserId() };
-        Apply(request, vehicle);
-        _db.Vehicles.Add(vehicle);
+        var vehicle = AddVehicle(request);
         var error = await Save(cancellationToken);
         if (error is not null) return error;
-        return CreatedAtAction(nameof(GetById), new { id = vehicle.Id }, ToDto(vehicle));
+        return CreatedAtAction(nameof(GetById), new { id = vehicle.Id }, await ToDto(vehicle.Id, cancellationToken));
     }
 
     [HttpPut("{id:int}")]
+    [ProducesResponseType(typeof(VehicleDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<ActionResult<VehicleDto>> Update(int id, VehicleRequest request, CancellationToken cancellationToken)
     {
         var vehicle = await OwnedVehicles.SingleOrDefaultAsync(v => v.Id == id, cancellationToken);
@@ -57,12 +82,24 @@ public abstract class VehicleCrudControllerBase : ControllerBase
         await ValidateReferences(request, id, cancellationToken);
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
+        var fuelTypes = await FuelTypeNames(cancellationToken);
+        var before = vehicle.AuditFields(fuelTypes);
         Apply(request, vehicle);
+        var changes = before.AuditChanges(vehicle.AuditFields(fuelTypes));
+        // Csak a tényleges változás számít módosításnak.
+        if (changes.Count > 0)
+        {
+            var now = _clock.GetUtcNow().UtcDateTime;
+            vehicle.UpdatedAt = now;
+            _db.AuditLogs.Add(vehicle.ToAuditLog(AuditActions.Updated, User.GetUserId(), now, changes));
+        }
         var error = await Save(cancellationToken);
-        return error is not null ? error : Ok(ToDto(vehicle));
+        return error is not null ? error : Ok(await ToDto(vehicle.Id, cancellationToken));
     }
 
     [HttpDelete("{id:int}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
     {
         var vehicle = await OwnedVehicles.SingleOrDefaultAsync(v => v.Id == id, cancellationToken);
@@ -74,15 +111,30 @@ public abstract class VehicleCrudControllerBase : ControllerBase
             || await _db.Reminders.AnyAsync(r => r.VehicleId == id, cancellationToken))
             return Problem(statusCode: 409, title: "Remove the vehicle's linked records before deleting it.");
 
+        var fuelTypes = await FuelTypeNames(cancellationToken);
+        _db.AuditLogs.Add(vehicle.ToAuditLog(AuditActions.Deleted, User.GetUserId(), _clock.GetUtcNow().UtcDateTime, vehicle.AuditFields(fuelTypes).AuditChanges([])));
         _db.Vehicles.Remove(vehicle);
         var error = await Save(cancellationToken);
         return error is not null ? error : NoContent();
     }
 
-    private async Task ValidateReferences(VehicleRequest request, int? id, CancellationToken cancellationToken)
+    protected Vehicle AddVehicle(VehicleRequest request)
+    {
+        var vehicle = new Vehicle { UserId = User.GetUserId(), CreatedAt = _clock.GetUtcNow().UtcDateTime };
+        Apply(request, vehicle);
+        vehicle.ManualCurrentKm = request.CurrentKm;
+        _db.Vehicles.Add(vehicle);
+        return vehicle;
+    }
+
+    protected async Task ValidateReferences(VehicleRequest request, int? id, CancellationToken cancellationToken)
     {
         if (!await _db.FuelTypes.AnyAsync(f => f.Id == request.FuelTypeId, cancellationToken))
             ModelState.AddModelError(nameof(request.FuelTypeId), "The fuel type does not exist.");
+
+        if (request.VehicleModelID is not null
+            && !await _db.VehicleModels.AnyAsync(m => m.Id == request.VehicleModelID, cancellationToken))
+            ModelState.AddModelError(nameof(request.VehicleModelID), "The vehicle model does not exist.");
 
         var plate = request.LicensePlate.Trim().ToUpperInvariant();
         var vehicles = OwnedVehicles;
@@ -100,7 +152,7 @@ public abstract class VehicleCrudControllerBase : ControllerBase
         }
     }
 
-    private async Task<ActionResult?> Save(CancellationToken cancellationToken)
+    protected async Task<ActionResult?> Save(CancellationToken cancellationToken)
     {
         try
         {
@@ -126,13 +178,23 @@ public abstract class VehicleCrudControllerBase : ControllerBase
         vehicle.FuelTypeId = request.FuelTypeId;
         vehicle.LicensePlate = request.LicensePlate.Trim().ToUpperInvariant();
         vehicle.Vin = request.Vin?.Trim().ToUpperInvariant();
-        vehicle.Make = request.Make.Trim();
-        vehicle.Model = request.Model.Trim();
+        vehicle.VehicleModelID = request.VehicleModelID;
+        vehicle.CustomMake = request.VehicleModelID is null ? request.CustomMake!.Trim() : string.Empty;
+        vehicle.CustomModel = request.VehicleModelID is null ? request.CustomModel!.Trim() : string.Empty;
         vehicle.Year = request.Year;
         vehicle.InitialKm = request.InitialKm;
+        vehicle.ManualCurrentKm = request.CurrentKm == vehicle.CurrentKm
+            ? Math.Max(request.InitialKm, vehicle.ManualCurrentKm)
+            : request.CurrentKm;
         vehicle.CurrentKm = request.CurrentKm;
     }
 
-    private static VehicleDto ToDto(Vehicle v) => new(v.Id, v.FuelTypeId, v.LicensePlate,
-        v.Vin, v.Make, v.Model, v.Year, v.InitialKm, v.CurrentKm);
+    private Task<VehicleDto?> ToDto(int id, CancellationToken cancellationToken) =>
+        OwnedVehicles.AsNoTracking()
+            .Where(v => v.Id == id)
+            .Select(v => new VehicleDto(v.Id, v.FuelTypeId, v.LicensePlate, v.Vin,
+                v.VehicleModel == null ? v.CustomMake : v.VehicleModel.VehicleBrand.BrandName,
+                v.VehicleModel == null ? v.CustomModel : v.VehicleModel.ModelName,
+                v.Year, v.InitialKm, v.CurrentKm))
+            .SingleOrDefaultAsync(cancellationToken);
 }

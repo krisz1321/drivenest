@@ -1,5 +1,6 @@
 using Drivenest.Api.Data.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Drivenest.Api.Data.Configurations
@@ -14,6 +15,7 @@ namespace Drivenest.Api.Data.Configurations
                 t.HasCheckConstraint("CK_Vehicles_Year", "[Year] IS NULL OR [Year] BETWEEN 1886 AND 2100");
                 t.HasCheckConstraint("CK_Vehicles_InitialKm", "[InitialKm] >= 0");
                 t.HasCheckConstraint("CK_Vehicles_CurrentKm", "[CurrentKm] >= [InitialKm]");
+                t.HasCheckConstraint("CK_Vehicles_ManualCurrentKm", "[ManualCurrentKm] >= [InitialKm] AND [CurrentKm] >= [ManualCurrentKm]");
             });
 
             builder.Property(v => v.LicensePlate)
@@ -23,16 +25,25 @@ namespace Drivenest.Api.Data.Configurations
             builder.Property(v => v.Vin)
                 .HasColumnType("varchar(17)");
 
-            builder.Property(v => v.Make)
+            builder.Property(v => v.CustomMake)
                 .HasMaxLength(50)
-                .IsRequired();
+                .IsRequired(false);
 
-            builder.Property(v => v.Model)
+            builder.Property(v => v.CustomModel)
                 .HasMaxLength(50)
-                .IsRequired();
+                .IsRequired(false);
 
             builder.HasIndex(v => new { v.UserId, v.LicensePlate })
                 .IsUnique();
+
+            builder.Property(v => v.CreatedAt)
+                .HasColumnType("datetime2(3)")
+                .HasDefaultValueSql("SYSUTCDATETIME()")
+                .ValueGeneratedOnAdd()
+                .Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
+
+            builder.Property(v => v.UpdatedAt)
+                .HasColumnType("datetime2(3)");
 
             builder.HasOne(v => v.User)
                 .WithMany()
@@ -42,6 +53,11 @@ namespace Drivenest.Api.Data.Configurations
             builder.HasOne(v => v.FuelType)
                 .WithMany()
                 .HasForeignKey(v => v.FuelTypeId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.HasOne(v => v.VehicleModel)
+                .WithMany(m => m.Vehicles)
+                .HasForeignKey(v => v.VehicleModelID)
                 .OnDelete(DeleteBehavior.Restrict);
         }
     }
