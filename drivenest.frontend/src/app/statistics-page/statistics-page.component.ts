@@ -1,11 +1,13 @@
 import { Component, DestroyRef, ElementRef, OnInit, ViewChild, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Subscription, finalize, forkJoin } from 'rxjs';
 import { AppShellComponent } from '../layout/app-shell.component';
+import { VehicleSelectComponent } from '../layout/vehicle-select.component';
 import { ProfileService } from '../services/profile.service';
 import { Vehicle, VehicleService } from '../services/vehicle.service';
+import { SelectedVehicleService } from '../services/selected-vehicle.service';
 import { ConsumptionSegment, MonthlyStats, StatsService, StatsSummary } from '../services/stats.service';
 import { RefuelingService } from '../services/refueling.service';
 import { ServiceRecordService } from '../services/service-record.service';
@@ -23,8 +25,8 @@ Chart.register(DoughnutController, ArcElement, LineController, LineElement, Poin
 
 // Diagramszínek (a kategóriák mindenhol ugyanazt a színt kapják)
 const COLORS = { refueling: '#d9943b', service: '#2a78d6', expense: '#1baf7a', distance: '#e87ba4' };
-const MUTED = '#738491';
-const GRID = '#e1e7ec';
+// Rács, felirat és keret a téma színeiből jön (világos/sötét)
+const themeColor = (canvas: HTMLCanvasElement, name: string) => getComputedStyle(canvas).getPropertyValue(name).trim();
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Egy óraállás a futás diagramhoz
@@ -37,7 +39,7 @@ interface Reading {
 @Component({
   selector: 'app-statistics-page',
   standalone: true,
-  imports: [FormsModule, RouterLink, AppShellComponent],
+  imports: [FormsModule, RouterLink, AppShellComponent, VehicleSelectComponent],
   templateUrl: './statistics-page.component.html',
   styleUrl: './statistics-page.component.scss'
 })
@@ -49,6 +51,8 @@ export class StatisticsPageComponent implements OnInit {
   private readonly expenseApi = inject(ExpenseService);
   private readonly profile = inject(ProfileService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly selected = inject(SelectedVehicleService);
+  private readonly vehicleId$ = toObservable(this.selected.vehicleId);
 
   vehicles: Vehicle[] = [];
   vehicleId = 0;
@@ -105,6 +109,13 @@ export class StatisticsPageComponent implements OnInit {
     Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
     Chart.defaults.locale = 'hu-HU';
     this.load();
+    // Mobilon a fejlécben választott autó: ha ott váltanak, itt is újratöltünk.
+    this.vehicleId$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(id => {
+      if (this.vehicles.length && id && id !== this.vehicleId) {
+        this.vehicleId = id;
+        this.loadSummary();
+      }
+    });
     this.destroyRef.onDestroy(() => {
       this.costChart?.destroy();
       this.trendChart?.destroy();
@@ -128,11 +139,17 @@ export class StatisticsPageComponent implements OnInit {
     ).subscribe({
       next: result => {
         this.vehicles = result.vehicles;
-        if (!this.vehicles.some(v => v.id === this.vehicleId)) this.vehicleId = this.vehicles[0]?.id ?? 0;
+        this.vehicleId = this.selected.pick(this.vehicles)?.id ?? 0;
         this.loadSummary();
       },
       error: () => this.loadError = 'Az adatokat nem sikerült betölteni. Próbáld újra.'
     });
+  }
+
+  // Asztalon az oldal saját választója is a közös kiválasztást állítja.
+  chooseVehicle(id: number) {
+    this.vehicleId = id;
+    this.loadSummary();
   }
 
   // Járműváltáskor a régi kérést eldobjuk, hogy ne az jöjjön meg később.
@@ -211,7 +228,7 @@ export class StatisticsPageComponent implements OnInit {
         datasets: [{
           data: costs.map(c => c.amount),
           backgroundColor: costs.map(c => c.color),
-          borderColor: '#ffffff',
+          borderColor: themeColor(canvas, '--color-surface'),
           borderWidth: 2
         }]
       },
@@ -265,14 +282,14 @@ export class StatisticsPageComponent implements OnInit {
             borderWidth: 2,
             pointRadius: 4,
             pointHoverRadius: 6,
-            pointBorderColor: '#ffffff',
+            pointBorderColor: themeColor(canvas, '--color-surface'),
             pointBorderWidth: 2
           },
           {
             label: 'Átlag',
             data: values.map(() => average),
-            borderColor: MUTED,
-            backgroundColor: MUTED,
+            borderColor: themeColor(canvas, '--color-muted'),
+            backgroundColor: themeColor(canvas, '--color-muted'),
             borderWidth: 1.5,
             borderDash: [6, 4],
             pointRadius: 0,
@@ -283,7 +300,7 @@ export class StatisticsPageComponent implements OnInit {
       options: {
         maintainAspectRatio: false,
         interaction: { mode: 'index', intersect: false },
-        scales: this.axes(false),
+        scales: this.axes(canvas, false),
         plugins: {
           tooltip: {
             callbacks: {
@@ -315,7 +332,7 @@ export class StatisticsPageComponent implements OnInit {
       },
       options: {
         maintainAspectRatio: false,
-        scales: this.axes(false),
+        scales: this.axes(canvas, false),
         plugins: {
           tooltip: {
             callbacks: {
@@ -329,8 +346,9 @@ export class StatisticsPageComponent implements OnInit {
 
   // Egymásra rakott oszlopok, kategóriánként
   private createMonthlyCostChart(canvas: HTMLCanvasElement) {
+    const surface = themeColor(canvas, '--color-surface');
     const dataset = (label: string, color: string, values: number[]) => ({
-      label, data: values, backgroundColor: color, borderColor: '#ffffff', borderWidth: { top: 2 }, maxBarThickness: 32
+      label, data: values, backgroundColor: color, borderColor: surface, borderWidth: { top: 2 }, maxBarThickness: 32
     });
 
     return new Chart(canvas, {
@@ -346,7 +364,7 @@ export class StatisticsPageComponent implements OnInit {
       options: {
         maintainAspectRatio: false,
         interaction: { mode: 'index', intersect: false },
-        scales: this.axes(true),
+        scales: this.axes(canvas, true),
         plugins: {
           tooltip: {
             callbacks: {
@@ -366,7 +384,7 @@ export class StatisticsPageComponent implements OnInit {
   private createOdometerChart(canvas: HTMLCanvasElement) {
     const day = (date: string) => Date.parse(date + 'T00:00:00Z') / DAY_MS;
     const toDate = (value: number) => new Date(value * DAY_MS).toISOString().slice(0, 10);
-    const axes = this.axes(false);
+    const axes = this.axes(canvas, false);
 
     return new Chart(canvas, {
       type: 'line',
@@ -379,7 +397,7 @@ export class StatisticsPageComponent implements OnInit {
           borderWidth: 2,
           pointRadius: 4,
           pointHoverRadius: 6,
-          pointBorderColor: '#ffffff',
+          pointBorderColor: themeColor(canvas, '--color-surface'),
           pointBorderWidth: 2,
           clip: false
         }]
@@ -406,10 +424,12 @@ export class StatisticsPageComponent implements OnInit {
   }
 
   // Halvány rácsvonalak, az x tengelyen nincs rács
-  private axes(stacked: boolean) {
+  private axes(canvas: HTMLCanvasElement, stacked: boolean) {
+    const grid = themeColor(canvas, '--color-border');
+    const muted = themeColor(canvas, '--color-muted');
     return {
-      x: { stacked, grid: { display: false }, border: { color: GRID }, ticks: { color: MUTED, maxRotation: 0, autoSkip: true } },
-      y: { stacked, grid: { color: GRID }, border: { display: false }, ticks: { color: MUTED, maxTicksLimit: 5 } }
+      x: { stacked, grid: { display: false }, border: { color: grid }, ticks: { color: muted, maxRotation: 0, autoSkip: true } },
+      y: { stacked, grid: { color: grid }, border: { display: false }, ticks: { color: muted, maxTicksLimit: 5 } }
     };
   }
 

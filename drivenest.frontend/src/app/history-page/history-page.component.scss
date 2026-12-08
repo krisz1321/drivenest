@@ -1,0 +1,54 @@
+:host { display: block; }
+
+.page-heading { margin-bottom: 20px; }
+
+h1 { margin-bottom: 4px; font-size: 26px; letter-spacing: -.6px; }
+
+// Idővonal: szaggatott vonal az ikonok mögött, hónaponként összesítő kártya
+.timeline { position: relative; }
+.timeline::before { content: ''; position: absolute; left: 19px; top: 0; bottom: 0; border-left: 2px dashed var(--color-border); }
+.month-summary { position: relative; display: flex; flex-direction: column; gap: 4px; margin: 14px 0 6px 48px; padding: 12px 14px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-surface); }
+.month-summary::before { content: ''; position: absolute; left: -40px; top: 18px; width: 22px; height: 8px; border-radius: 4px; background: var(--color-border); }
+.month-summary strong { font-size: 14px; }
+.month-summary p { margin: 0; font-size: 13px; color: var(--color-muted); }
+.month-summary p b { color: var(--color-text); }
+.label { font-size: 11px; font-weight: 700; letter-spacing: 1.4px; color: var(--color-muted); text-transform: uppercase; }
+
+ul { margin: 0; padding: 0; list-style: none; }
+.entry { border-bottom: 1px solid var(--color-border); }
+.entry.open { background: var(--color-row-open); }
+.entry-main { display: flex; gap: 14px; width: 100%; padding: 12px 4px 12px 2px; border: 0; background: transparent; color: inherit; text-align: left; }
+.entry-icon { position: relative; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--color-event-icon); flex: none; }
+.entry-icon .icon { width: 18px; height: 18px; stroke-width: 2; }
+.entry-icon.fuel { background: var(--color-fuel); }
+.entry-icon.service { background: var(--color-service); }
+.entry-icon.expense { background: var(--color-expense); }
+.entry-icon.reminder { background: var(--color-reminder); }
+.entry-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.entry-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.entry-row strong { font-size: 16px; min-width: 0; overflow-wrap: anywhere; }
+.amount { font-size: 16px; font-weight: 700; white-space: nowrap; }
+.entry-row small { color: var(--color-muted); font-size: 12px; }
+.date { white-space: nowrap; }
+
+// Kibontott sor
+.detail { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; padding: 0 4px 14px 52px; font-size: 13px; }
+dl { display: flex; flex-direction: column; gap: 6px; width: 100%; margin: 0; }
+dl div { display: flex; justify-content: space-between; gap: 8px; }
+dt { color: var(--color-muted); }
+dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+
+// Emlékeztető kártyák, vízszintesen görgethető sávban
+.reminders { margin-bottom: 8px; }
+.reminders .label { margin: 0 0 8px; }
+.reminder-strip { display: flex; gap: 10px; padding-bottom: 8px; overflow-x: auto; scroll-snap-type: x mandatory; }
+.reminder-card { flex: none; width: 236px; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-surface); color: var(--color-text); text-decoration: none; scroll-snap-align: start; }
+.reminder-title { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; }
+.reminder-title .entry-icon { width: 34px; height: 34px; }
+.reminder-card small { font-size: 12px; }
+.status { font-size: 12px; font-weight: 600; color: var(--color-status-ok); }
+.status.overdue { color: var(--color-status-overdue); }
+.status.soon { color: var(--color-status-soon); }
+
+// Telefonon a fejlécben már ott az autó, nem kell külön cím
+@media (max-width: 600px) { .page-heading { display: none; } }

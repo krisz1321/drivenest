@@ -1,4 +1,6 @@
 <app-shell active="refuelings" section="Tankolások">
+  <app-vehicle-select topbar [vehicles]="vehicles" [value]="vehicleFilter" [showAll]="true" (picked)="vehicleFilter = $event" />
+
   <header class="page-heading"><div><h1>Tankolások</h1><p class="muted">A járműveid összes tankolása, egy helyen.</p></div><button type="button" class="button button-primary button-compact" (click)="open('create')" [disabled]="loading || !!loadError || !vehicles.length">+ Új tankolás</button></header>
   @if (message) { <p class="alert-success" role="status">{{ message }}</p> }
   @if (loading) {
@@ -8,7 +10,7 @@
   } @else {
     @if (vehicles.length) {
       <section class="stat-grid" aria-label="Fogyasztás járművenként">
-        @for (car of vehicles; track car.id) {
+        @for (car of shownVehicles; track car.id) {
           <article class="panel stat-card">
             <div class="card-label">{{ car.make }} {{ car.model }} · {{ car.licensePlate }}</div>
             @if (consumption[car.id]; as stats) {
@@ -22,10 +24,10 @@
       </section>
     }
     <section class="panel" aria-label="Tankolási előzmények">
-      <div class="panel-heading"><h2>{{ entries.length }} tankolás</h2><button type="button" class="text-button" (click)="load()" [disabled]="saving">Frissítés ↻</button></div>
-      @if (entries.length) {
+      <div class="panel-heading"><h2>{{ filtered.length }} tankolás</h2><button type="button" class="text-button" (click)="load()" [disabled]="saving">Frissítés ↻</button></div>
+      @if (filtered.length) {
         <div class="table-scroll"><table class="data-table"><thead><tr><th>Időpont</th><th>Jármű</th><th>Km</th><th>Liter</th><th class="right">Összeg</th><th class="right">Egységár</th><th>Tank</th><th class="right">Fogyasztás</th><th>Műveletek</th></tr></thead><tbody>
-          @for (entry of entries; track entry.id) {
+          @for (entry of filtered; track entry.id) {
             <tr><td class="nowrap">{{ entry.date | date:'yyyy. MM. dd.' }} {{ shortTime(entry.time) }} @if (entry.importSource) { <span class="badge badge-warning" title="Drivvóból importálva, az eredeti időpont nem ellenőrizhető">Drivvo</span> }</td><td><a [routerLink]="['/garage', entry.vehicleId]">{{ vehicleName(entry.vehicleId) }}</a></td><td class="nowrap">{{ number(entry.odometerKm, 0) }}</td><td>{{ number(entry.liters, 3) }}</td><td class="right nowrap">{{ number(entry.totalAmount) }} {{ unit }}</td><td class="right nowrap">{{ number(entry.totalAmount / entry.liters) }} {{ unit }}/l</td><td>{{ entry.isFullTank ? 'Tele tank' : 'Részleges' }}</td><td class="right nowrap">@if (segment(entry); as s) { {{ consumptionValue(s.litersPer100Km) }} {{ consumptionUnit }}<small class="muted segment-info">{{ number(s.distanceKm, 0) }} km · {{ number(s.liters, 3) }} l</small> } @else { — }</td><td><div class="action-row"><button type="button" class="text-button" (click)="open('edit', entry)" [disabled]="saving" [attr.aria-label]="vehicleName(entry.vehicleId) + ', ' + entry.date + ' szerkesztése'">Szerkesztés</button><button type="button" class="text-button danger-text" (click)="open('delete', entry)" [disabled]="saving" [attr.aria-label]="vehicleName(entry.vehicleId) + ', ' + entry.date + ' törlése'">Törlés</button></div></td></tr>
           }
         </tbody></table></div>
@@ -36,25 +38,55 @@
   }
 </app-shell>
 
-<dialog #refuelingDialog class="modal dashboard-theme" aria-labelledby="fill-up-title" (cancel)="cancel($event)">
-  <div class="panel-heading"><h2 id="fill-up-title">{{ title }}</h2><button type="button" class="modal-close" (click)="close()" [disabled]="saving" aria-label="Bezárás">×</button></div>
-  @if (mode === 'delete') {
-    <p>Biztosan törlöd a(z) {{ target?.date }} {{ shortTime(target?.time ?? null) }} időpontú tankolást? <strong>{{ target ? vehicleName(target.vehicleId) : '' }}</strong></p>
-  } @else {
-    <form id="fill-up-form" [formGroup]="form" (ngSubmit)="save()" novalidate>
-      <fieldset [disabled]="saving"><div class="form-grid">
-        <div class="form-field form-wide"><label for="fill-car">Jármű *</label><select id="fill-car" class="form-input" formControlName="vehicleId" (change)="form.controls.odometerKm.setValue(selectedVehicle?.currentKm ?? 0)">@for (car of vehicles; track car.id) { <option [ngValue]="car.id" [disabled]="mode === 'edit' && car.id !== target?.vehicleId">{{ car.make }} {{ car.model }} · {{ car.licensePlate }}</option> }</select></div>
-        <div class="form-field"><label for="fill-date">Dátum</label><input id="fill-date" class="form-input" type="date" formControlName="date" [attr.aria-invalid]="invalid('date')"></div>
-        <div class="form-field"><label for="fill-time">Időpont</label><input id="fill-time" class="form-input" type="time" formControlName="time" [attr.aria-invalid]="invalid('time')"></div>
-        <div class="form-field"><label for="fill-km">Kilométeróra (km) *</label><input id="fill-km" class="form-input" type="number" min="0" max="2147483647" step="1" formControlName="odometerKm" [attr.aria-invalid]="invalid('odometerKm')"></div>
-        <div class="form-field"><label for="fill-liters">Betöltött üzemanyag (l) *</label><input id="fill-liters" class="form-input" type="number" min="0.001" max="999999.999" step="0.001" formControlName="liters" [attr.aria-invalid]="invalid('liters')"></div>
-        <div class="form-field"><label for="fill-total">Végösszeg ({{ unit }}) *</label><input id="fill-total" class="form-input" type="number" min="0" max="9999999999.99" step="0.01" formControlName="totalAmount" [attr.aria-invalid]="invalid('totalAmount')"></div>
-        <div class="form-field"><label for="fill-price">Egységár ({{ unit }}/l)</label><input id="fill-price" class="form-input" type="number" min="0" step="any" [formControl]="unitPriceControl" [attr.aria-invalid]="unitPriceControl.touched && unitPriceControl.invalid" aria-describedby="fill-price-help"><small id="fill-price-help" class="form-help">Az egységárat vagy a végösszeget is megadhatod; a másikat automatikusan kiszámítjuk.</small>@if (unitPriceControl.touched && unitPriceControl.invalid) { <p class="field-error">Adj meg egy nemnegatív egységárat.</p> }</div>
-        <label class="checkbox-field form-wide full-tank"><input type="checkbox" formControlName="isFullTank"> Tele tank</label>
-      </div></fieldset>
-      @if (form.touched && form.invalid) { <p class="field-error" role="alert">Adj meg érvényes dátumot, nemnegatív egész óraállást, pozitív mennyiséget (legfeljebb 3 tizedesjegy) és nemnegatív összeget (legfeljebb 2 tizedesjegy).</p> }
-    </form>
-  }
-  @if (errors.length) { <div class="alert-error" role="alert">@for (error of errors; track $index) { <p>{{ error }}</p> }</div> }
+<dialog #refuelingDialog class="modal dashboard-theme" [class.modal-full]="mode !== 'delete'" aria-labelledby="fill-up-title" (cancel)="cancel($event)">
+  <div class="panel-heading">
+    <button type="button" class="modal-back" (click)="close()" [disabled]="saving" aria-label="Vissza"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></button>
+    <h2 id="fill-up-title">{{ title }}</h2>
+    <button type="button" class="modal-close" (click)="close()" [disabled]="saving" aria-label="Bezárás">×</button>
+  </div>
+  <div class="modal-body">
+    @if (mode === 'delete') {
+      <p>Biztosan törlöd a(z) {{ target?.date }} {{ shortTime(target?.time ?? null) }} időpontú tankolást? <strong>{{ target ? vehicleName(target.vehicleId) : '' }}</strong></p>
+    } @else {
+      <form id="fill-up-form" [formGroup]="form" (ngSubmit)="save()" novalidate>
+        <fieldset [disabled]="saving" class="icon-form">
+          <div class="icon-row">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17v-5l2.2-5.2A2 2 0 0 1 8 5.5h8a2 2 0 0 1 1.8 1.3L20 12v5"/><path d="M3 12h18v5H3z"/><path d="M6 17v2M18 17v2"/></svg>
+            <div class="form-field"><label for="fill-car">Jármű *</label><select id="fill-car" class="form-input" formControlName="vehicleId" (change)="vehicleChanged()">@for (car of vehicles; track car.id) { <option [ngValue]="car.id" [disabled]="mode === 'edit' && car.id !== target?.vehicleId">{{ car.make }} {{ car.model }} · {{ car.licensePlate }}</option> }</select></div>
+          </div>
+          <div class="icon-row">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+            <div class="icon-row-fields cols-2">
+              <div class="form-field"><label for="fill-date">Dátum</label><input id="fill-date" class="form-input" type="date" formControlName="date" [attr.aria-invalid]="invalid('date')">@if (invalid('date')) { <p class="field-error">Válassz egy érvényes dátumot.</p> }</div>
+              <div class="form-field"><label for="fill-time">Időpont</label><input id="fill-time" class="form-input" type="time" formControlName="time" [attr.aria-invalid]="invalid('time')"></div>
+            </div>
+          </div>
+          <div class="icon-row">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 18a8.5 8.5 0 1 1 15 0"/><path d="M12 14l4-4"/></svg>
+            <div class="form-field"><label for="fill-km">Kilométeróra (km) *</label><input id="fill-km" class="form-input" type="number" min="0" max="2147483647" step="1" formControlName="odometerKm" [attr.aria-invalid]="invalid('odometerKm')">@if (invalid('odometerKm')) { <p class="field-error">Add meg a kilométeróra állását egész számként.</p> }@if (selectedVehicle; as car) { <small class="form-help row-hint">Utolsó kilométeróra állás: {{ number(car.currentKm, 0) }} km</small> }</div>
+          </div>
+          <div class="icon-row">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>
+            <div>
+              <div class="icon-row-fields cols-3">
+                <div class="form-field"><label for="fill-price">Ár / l</label><input id="fill-price" class="form-input" type="number" min="0" step="any" [formControl]="unitPriceControl" [attr.aria-invalid]="priceInvalid" aria-describedby="fill-price-help"></div>
+                <div class="form-field"><label for="fill-total">Összeg ({{ unit }}) *</label><input id="fill-total" class="form-input" type="number" min="0" max="9999999999.99" step="0.01" formControlName="totalAmount" [attr.aria-invalid]="invalid('totalAmount')"></div>
+                <div class="form-field"><label for="fill-liters">Liter *</label><input id="fill-liters" class="form-input" type="number" min="0.001" max="999999.999" step="0.001" formControlName="liters" [attr.aria-invalid]="invalid('liters')"></div>
+              </div>
+              <small id="fill-price-help" class="form-help">Az egységárat vagy a végösszeget is megadhatod; a másikat automatikusan kiszámítjuk.</small>
+              @if (priceInvalid) { <p class="field-error">Az egységár nem lehet negatív.</p> }
+              @if (invalid('totalAmount')) { <p class="field-error">Add meg, mennyibe került a tankolás.</p> }
+              @if (invalid('liters')) { <p class="field-error">Add meg, hány litert tankoltál.</p> }
+            </div>
+          </div>
+          <div class="icon-row switch-line">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16"/><path d="M3 21h12"/><path d="M4 10h10"/><path d="M14 8l3 3v6a1.5 1.5 0 0 0 3 0V9l-3-3"/></svg>
+            <label class="switch-row">Tele lesz a tank?<input type="checkbox" class="switch" formControlName="isFullTank"></label>
+          </div>
+        </fieldset>
+      </form>
+    }
+    @if (errors.length) { <div class="alert-error" role="alert">@for (error of errors; track $index) { <p>{{ error }}</p> }</div> }
+  </div>
   <div class="form-actions"><button type="button" class="button button-secondary button-compact" (click)="close()" [disabled]="saving">Mégse</button>@if (mode === 'delete') { <button type="button" class="button button-danger button-compact" (click)="remove()" [disabled]="saving">{{ saving ? 'Törlés…' : 'Törlés' }}</button> } @else { <button type="submit" form="fill-up-form" class="button button-primary button-compact" [disabled]="saving">{{ saving ? 'Mentés…' : 'Mentés' }}</button> }</div>
 </dialog>

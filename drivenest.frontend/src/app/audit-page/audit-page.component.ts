@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription, finalize, forkJoin, of } from 'rxjs';
 import { AppShellComponent } from '../layout/app-shell.component';
+import { VehicleSelectComponent } from '../layout/vehicle-select.component';
 import { AuditAction, AuditChange, AuditChangeField, AuditEntry, AuditEntryType, AuditService } from '../services/audit.service';
 import { ProfileService } from '../services/profile.service';
 import { Vehicle, VehicleService } from '../services/vehicle.service';
@@ -38,7 +39,7 @@ const DISTANCE_FIELDS = ['odometerKm', 'initialKm', 'currentKm'];
 @Component({
   selector: 'app-audit-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, AppShellComponent],
+  imports: [CommonModule, FormsModule, RouterLink, AppShellComponent, VehicleSelectComponent],
   templateUrl: './audit-page.component.html',
   styleUrl: './audit-page.component.scss'
 })

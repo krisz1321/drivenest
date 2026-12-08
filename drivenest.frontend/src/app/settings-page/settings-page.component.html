@@ -1,6 +1,12 @@
 <app-shell active="settings" section="Beállítások">
   <div class="heading"><div><p class="eyebrow">SAJÁT FIÓK</p><h1>Beállítások</h1><p class="muted">Profil, pénznem és mértékegységek — mentés után az egész alkalmazásban érvényesek.</p></div></div>
 
+  <section class="panel settings-panel" aria-labelledby="theme-title">
+    <div class="panel-heading"><h2 id="theme-title">Megjelenés</h2></div>
+    <p class="panel-description">Csak ezen az eszközön érvényes, és azonnal átvált.</p>
+    <div class="form-field theme-field"><label for="set-theme">Téma</label><select class="form-input" id="set-theme" #themeSelect (change)="themeService.select($any(themeSelect.value))">@for (item of themes; track item.value) { <option [value]="item.value" [selected]="item.value === themeService.theme()">{{ item.label }}</option> }</select></div>
+  </section>
+
   @if (loading) {
     <div class="panel empty-state" role="status">A beállítások betöltése…</div>
   } @else if (loadError) {

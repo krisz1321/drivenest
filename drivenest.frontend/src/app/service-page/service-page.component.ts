@@ -1,10 +1,13 @@
 import { Component, DestroyRef, OnInit, ViewChild, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { finalize, forkJoin, map, of, switchMap } from 'rxjs';
 import { AppShellComponent } from '../layout/app-shell.component';
+import { VehicleSelectComponent } from '../layout/vehicle-select.component';
+import { SelectedVehicleService } from '../services/selected-vehicle.service';
+import { newEntryRequests } from '../shared/new-entry';
 import { ProfileService } from '../services/profile.service';
 import { Vehicle, VehicleService } from '../services/vehicle.service';
 import { ServiceCategory, ServiceRecord, ServiceRecordService } from '../services/service-record.service';
@@ -14,7 +17,7 @@ import { ServiceDialogComponent } from './service-dialog.component';
 @Component({
   selector: 'app-service-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, AppShellComponent, ServiceDialogComponent],
+  imports: [CommonModule, FormsModule, RouterLink, AppShellComponent, VehicleSelectComponent, ServiceDialogComponent],
   templateUrl: './service-page.component.html',
   styleUrl: './service-page.component.scss'
 })
@@ -23,6 +26,11 @@ export class ServicePageComponent implements OnInit {
   private readonly api = inject(ServiceRecordService);
   private readonly profile = inject(ProfileService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly selected = inject(SelectedVehicleService);
+  private readonly vehicleId$ = toObservable(this.selected.vehicleId);
+  private newRequested = false;
 
   vehicles: Vehicle[] = [];
   categories: ServiceCategory[] = [];
@@ -41,13 +49,27 @@ export class ServicePageComponent implements OnInit {
 
   ngOnInit() {
     this.load();
+    // A fejlécben kiválasztott autó látszik.
+    this.vehicleId$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(id => this.vehicleFilter = id ?? 0);
+    newEntryRequests(this.route, this.router).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      this.newRequested = true;
+      this.openRequested();
+    });
+  }
+
+  // Csak betöltés után nyitható meg, mert a dialógusnak kellenek a járművek.
+  private openRequested() {
+    if (!this.newRequested || this.loading) return;
+    this.newRequested = false;
+    setTimeout(() => this.openCreate());
   }
 
   openCreate() {
     if (!this.vehicles.length || this.loading) return;
 
-    // Ha a listában ki van szűrve egy jármű vagy típus, azzal nyitjuk meg az űrlapot.
-    const car = this.vehicles.find(v => v.id === this.vehicleFilter) ?? this.vehicles[0];
+    // Ha a listában ki van szűrve egy jármű vagy típus, azzal nyitjuk meg az űrlapot, különben a kiválasztott autóval.
+    const car = this.vehicles.find(v => v.id === this.vehicleFilter)
+      ?? this.vehicles.find(v => v.id === this.selected.vehicleId()) ?? this.vehicles[0];
     this.dialog.openCreate(car.id, this.categoryFilter);
   }
 
@@ -92,7 +114,7 @@ export class ServicePageComponent implements OnInit {
         return forkJoin(this.vehicles.map(car => this.api.list(car.id))).pipe(map(groups => groups.flat()));
       }),
       takeUntilDestroyed(this.destroyRef),
-      finalize(() => this.loading = false)
+      finalize(() => { this.loading = false; this.openRequested(); })
     ).subscribe({
       next: entries => this.entries = this.sorted(entries),
       error: () => this.loadError = 'A szervizeket nem sikerült betölteni. Próbáld újra.'
@@ -131,11 +153,10 @@ export class ServicePageComponent implements OnInit {
   }
 
   get hasFilter() {
-    return this.vehicleFilter !== 0 || this.categoryFilter !== 0;
+    return this.categoryFilter !== 0;
   }
 
   clearFilters() {
-    this.vehicleFilter = 0;
     this.categoryFilter = 0;
   }
 
