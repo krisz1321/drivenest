@@ -30,6 +30,7 @@ export interface ServiceRecord {
   provider: string | null;
   description: string | null;
   createdAt: string;
+  importSource: string | null;
   items: ServiceRecordItem[];
 }
 
@@ -62,6 +63,7 @@ export interface ServiceBookEntry {
   updatedAt: string | null;
   daysLate: number;
   isLate: boolean;
+  importSource: string | null;
   items: ServiceRecordItem[];
 }
 
